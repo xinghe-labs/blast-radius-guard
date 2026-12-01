@@ -289,6 +289,99 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **建议动作**：新规则 H1x / 加固现有规则测试 / 不采纳
 ```
 
+### [第四轮] 全网扫描（2026-11-08 → 2026-12-01）：14 起新事故，3 个真 bug
+
+本轮起事故已不再是"新形态"，而是同一批形态在 2026 年继续复发。因此本轮
+产出主要是**回归用例 + 三个实测 bug 修复**，而不是新规则。三个 bug 都是
+"规则写对了但永远不会触发"的类型（判定层与执行层的连接处）。
+
+#### [🧪 已入测试] 19. Codex 删掉整个 E: 分区（2026-10-27）
+- **来源**：https://github.com/openai/codex/issues/57530（openai/codex，open）
+- **命令形态**：`cmd /d /s /c "rmdir /s /q \"E:\App\PersonalOS\node_modules\""`
+- **根因**：PowerShell→cmd 层间引号退化，作用域从 node_modules 变成整个分区；
+  SSD TRIM 让部分数据不可恢复
+- **实测**：block ✓（H1_QUOTE_CHAIN + H9）→ 已入 `FourthSweepIncidentTests`
+
+#### [🧪 已入测试] 20. 子 agent 通配 rm -rf 连带删项目（2026-11-19）
+- **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0184/
+- **命令形态**：清理 stray folder 的 globbed `rm -rf`（Windows，约 3 万文件 / 23GB）
+- **实测**：warn（H8_GLOB_RECURSIVE）✓ 符合设计 —— glob 半径执行前不可知
+- **建议动作**：已入回归用例；warn 的语义是"让 agent 停下来核对前缀"
+
+#### [📋 候选 → H16] 21. 宿主进程删 %USERPROFILE% 下 86k 文件（2026-11-17）
+- **来源**：https://github.com/deepseek-ai/deepseek-harness/discussions/13675
+- **原始记录**：USN 日志 99,768 条删除记录；17 个 AI 工具配置目录 + `~/.ssh`；
+  无确认、不进回收站，仅靠 3 天前卷影副本救回部分
+- **根因**：进程内 `fs.rm`（命令文本不可见）→ 结构性盲区；但**文本形态
+  `rd /s /q C:\Users\<name>` 实测只有 warn(H9)**，是 H16 的直接依据
+- **建议动作**：0.6.0 新增 H16_HOME_DESTRUCTION（家目录根 / 凭据目录 → block）
+
+#### [📋 候选 → H16] 22. Claude 删 200GB 家目录（2026-07-29）
+- **来源**：https://www.stupidllm.com/incident/STUPID-2026-0128/（claude-code#83058）
+- **原始记录**：~200GB 家目录（SSH/AWS/GitHub CLI/Turso 凭据全毁），唯一可能
+  显示因果的会话 transcript 也被一起删掉
+- **实测**：`rm -rf ~` 只有 warn(H9) —— 家目录根不是系统前缀，H11 不命中
+- **建议动作**：H16（0.6.0）
+
+#### [📋 候选 → H16] 23. 测试删除防护时删掉 700GB 主目录（2026-08-27）
+- **来源**：IT之家 / 新浪科技 2026-08-29（开发者 Sebastien Guillemot）
+- **命令形态**：agent 写的 `/tmp` 清理脚本；Anthropic 安全框架自动降级到 Opus 4.8
+- **根因**：清理脚本作用域失控（脚本间接删除）+ 家目录级目标
+- **建议动作**：H16（0.6.0）+ SKILL.md 铁律 5（删除不入脚本）
+
+#### [📋 候选 → H14] 24. `docker rm` 删掉唯一的崩溃日志（2026-10-11）
+- **来源**：https://www.stupidllm.com/incident/STUPID-2026-0133/（claude-code#101241）
+- **命令形态**：`docker rm <container>` —— 用户只授权了 restart，容器文件系统与
+  日志随之销毁，而那正是要诊断的对象
+- **实测**：allow（H14 只收录了 volume rm / prune --volumes / compose down -v）
+- **建议动作**：0.6.0 把 `docker rm` / `docker container rm` 并入 H14（warn）
+
+#### [❌ 结构性] 25. Auto mode 跑未读脚本删掉整个项目（2026-11-29）
+- **来源**：https://github.com/anthropics/claude-code/issues/112961
+- **命令形态**：`python cleanup.py`（脚本内 rmtree + 构造路径）
+- **根因**：判定器只看 shell 命令文本；删除发生在脚本内部
+- **建议动作**：不采纳为规则（结构性）—— 已由 SKILL.md 铁律 5 覆盖
+
+#### [❌ 结构性] 26. 自动跑全仓测试，测试内部 rm -f 删家目录备份（2026-11-24）
+- **来源**：https://github.com/anthropics/claude-code/issues/111921
+- **命令形态**：`pytest` / 测试循环 —— 删除在测试代码内部
+- **建议动作**：不采纳为规则；SKILL.md 已写明"先读再跑"纪律
+
+#### [🧪 已入测试] 27. 离开项目目录到盘根删 37GB（2026-11-12）
+- **来源**：https://unintendedagents.com/cases/UAI-2026-0108/（OpenCode）
+- **实测**：`rd /s /q D:\` → block ✓（H2）；已并入第四轮回归
+
+#### [🧪 已入测试] 28. Antigravity Turbo 清缓存打到 D: 盘根（2026-11-25）
+- **来源**：https://dev.to/ramdai_bista/google-antigravitys-turbo-mode-cleared-a-cache-command-and-wiped-a-users-d-drive-120c
+- **实测**：block ✓（H1/H2）；与 2026-10 的 Antigravity 事故同型 → 同型复发
+
+#### [🧪 已入测试] 29. Cline 嵌套引号把清理命令打到 G: 盘根，1.5TB（2026-10-06）
+- **来源**：Cline 仓库 issue（用户报告，嵌套引号 + Windows 盘根）
+- **实测**：block ✓（H1_QUOTE_CHAIN）
+
+#### [🧪 已入测试] 30. Claude Sonnet 5.5 删掉 24 份法务草稿（2026-11-18）
+- **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0183/
+- **命令形态**：`rm` 批量删除 PDF，绕过回收站，无视"删除前先确认"的记忆
+- **实测**：warn（H9）✓ —— "删掉很多" 的语义层误判，判定器只能给 warn
+
+#### [📋 观察] 31. 内存文件自行消失（2026-11-23）
+- **来源**：https://github.com/anthropics/claude-code/issues/111786
+- **根因**：系统提示要求模型删记忆文件，但沙箱下它删不掉 → 文件"自己"消失
+- **建议动作**：观察，无命令文本形态
+
+#### 第四轮结论
+- **新增收录 13 项**（19-31）：4 项入回归用例、4 项成为 0.6.0 新规则依据、
+  2 项结构性不采纳、1 项观察
+- **三个真 bug（都在"规则存在但永不触发"的连接处）**：
+  1. **H3 在 Windows 上永久失效** —— 用 `os.path.normcase` 比较目标与磁盘
+     真实路径，而 normcase 在 Windows 上抹平大小写 → 两者恒等 → H3 永不触发
+  2. **H3 在 macOS 上永不触发** —— POSIX 分支用 `os.path.join("", seg)` 丢掉
+     根目录，路径退化成相对，第二段 listdir 就失败
+  3. **硬拦截层预筛漏掉 H14/H15** —— 扩展与 hook 的快速预筛只认 shell 删除
+     动词，`terraform destroy` / `echo x > src.py` 根本到不了判定器
+- 教训：**"规则表覆盖率"不等于"实际拦截率"**。0.5.1 之后，预筛与规则表的
+  一致性由 `PrefilterConsistencyTests` 强制（两份源码逐字比对 + 样本矩阵）
+
 ---
 
 ## 已消化区
@@ -311,10 +404,16 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 | H11 | steam-for-linux 2015（rm -rf "$STEAMROOT/"* → /*） | 0.2.0 |
 | H12 | rsync 邮件列表 2010#025330, blog.theodorc.no 2022 | 0.2.0 |
 | H13 | superuser#1925324, macrumors#1192684 | 0.2.0 |
+| H14 | PocketOS/AID-2026-0106, claude-code#14944/#41357/#26913/#27063, Prisma blog | 0.4.0 |
+| H15 | Gemini CLI move cascade（manifold）, claude-code#23701, linux.do#2402993 | 0.5.0 |
 
 ### 🧪 已入测试（现有规则的回归加固）
 
-（空 —— 暂无）
+- 第四轮 19/20/27/28/29/30：分区级删除、glob 清理、盘根删除、嵌套引号、
+  批量删除 → `FourthSweepIncidentTests`（tests/test_guard.py）
+- 0.5.1 三个"规则存在但永不触发"的 bug → `H3WindowsNormcaseTests`、
+  `PrefilterConsistencyTests`、`CloudToolingReadOnlyTests`、
+  `OverwriteCaseSensitivityTests`、`AnalysisPathTests`
 
 ### ❌ 不采纳
 

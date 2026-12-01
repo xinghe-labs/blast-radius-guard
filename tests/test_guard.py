@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -831,3 +832,241 @@ class FindExecTests(unittest.TestCase):
     def test_find_without_exec_allows(self):
         result = guard.judge_command('find /data -name "*.log" -print')
         self.assertEqual(result["verdict"], "allow")
+
+
+class H3WindowsNormcaseTests(unittest.TestCase):
+    """0.5.1 修：H3 在 Windows 上曾经永久失效。
+
+    旧代码用 os.path.normcase 比较「磁盘真实路径 vs 命令里的目标」，
+    而 normcase 在 Windows 上会把整条路径 lowercase —— 两个只差大小写
+    的路径被判成同一个，H3 在唯一真正需要它的平台上永不触发
+    （claude-code#60442：D:\\CampusconnECT 删掉 D:\\CampusConnect）。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_case_collision_survives_windows_normcase(self):
+        os.makedirs(os.path.join(self.tmp, "CampusConnect"))
+        target = os.path.join(self.tmp, "CampusconnECT")
+
+        # 模拟 Windows 的 normcase（大小写抹平）
+        fold = lambda p: p.lower()  # noqa: E731
+        with patch.object(core_mod, "host_name", return_value="windows"), patch.object(
+            core_mod.os.path, "normcase", side_effect=fold
+        ):
+            real = core_mod.case_collision(target)
+            self.assertTrue(real, "H3 必须能解析出大小写不同的真实路径")
+            assert real is not None
+            # 旧比较方式：两者 normcase 后相等 → 旧代码在这里返回「无碰撞」
+            self.assertEqual(os.path.normcase(real), os.path.normcase(target))
+            result = core_mod.judge_path(target)
+
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H3_CASE_COLLISION", codes)
+
+    def test_same_path_is_case_sensitive(self):
+        self.assertFalse(core_mod.same_path("/a/B", "/a/b"))
+        self.assertTrue(core_mod.same_path("/a/./b", "/a/b"))
+
+    def test_case_collision_layout_inferred_from_path_shape(self):
+        # 盘符路径走 Windows 布局，绝对 POSIX 路径走 macOS 布局 —— 不再靠
+        # os.name 推断（否则 macOS 分支在 Linux 上永远不可测）
+        os.makedirs(os.path.join(self.tmp, "Inner"))
+        with patch.object(core_mod, "host_name", return_value="macos"):
+            real = core_mod.case_collision(os.path.join(self.tmp, "inner"))
+        self.assertEqual(real, os.path.join(self.tmp, "Inner"))
+
+    def test_posix_layout_walks_from_root(self):
+        # 回归：POSIX 分支曾用 os.path.join("", seg) 丢掉根目录，变成相对路径，
+        # 逐级核对在第二段就 listdir 失败 → macOS 上 H3 永不触发
+        os.makedirs(os.path.join(self.tmp, "Inner"))
+        exact = os.path.join(self.tmp, "Inner")
+        with patch.object(core_mod, "host_name", return_value="macos"):
+            self.assertIsNone(core_mod.case_collision(exact))
+
+
+class PrefilterConsistencyTests(unittest.TestCase):
+    """0.5.1 修：硬拦截层的快速预筛必须覆盖所有规则。
+
+    扩展（src/extension.ts）与 hook（hooks/pretooluse.py）各有一份预筛，
+    曾经只认 shell 删除动词 —— H14（云/容器/ORM/SQL）与 H15（> 重定向）
+    的 block 判定永远到不了执行层。这里比对两份源码，防止再次漂移。
+    """
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    @staticmethod
+    def _squash(src: str) -> str:
+        return "".join(src.split())
+
+    def _ts_pattern(self) -> str:
+        src = (self.ROOT / "src" / "extension.ts").read_text(encoding="utf-8")
+        m = re.search(r"const QUICK_PREDICATE =\s*/(.+?)/i;", src, re.S)
+        if m is None:
+            self.fail("extension.ts 里找不到 QUICK_PREDICATE 正则字面量")
+        return m.group(1)
+
+    def _py_pattern(self) -> str:
+        src = (self.ROOT / "hooks" / "pretooluse.py").read_text(encoding="utf-8")
+        m = re.search(r"QUICK_PREDICATE_SRC = \((.+?)\n\)", src, re.S)
+        if m is None:
+            self.fail("pretooluse.py 里找不到 QUICK_PREDICATE_SRC")
+        # 把 r"..." 片段拼起来
+        parts = re.findall(r'r"((?:[^"\\]|\\.)*)"', m.group(1))
+        self.assertTrue(parts, "QUICK_PREDICATE_SRC 应为若干 r\"...\" 片段")
+        return "".join(parts)
+
+    def test_extension_and_hook_prefilters_are_identical(self):
+        self.assertEqual(self._squash(self._ts_pattern()), self._squash(self._py_pattern()))
+
+    def test_prefilter_admits_every_rule_family(self):
+        rx = re.compile(self._py_pattern(), re.IGNORECASE)
+        must_match = [
+            "rm -rf ./build",                 # H9
+            "rd /s /q D:\\",                  # H2
+            "Remove-Item -Recurse -Force x",  # H9
+            "sudo rm -rf /etc",               # H10
+            "find . -name '*.tmp' -delete",   # find 合成删除
+            "git clean -fdx",                 # git 合成删除
+            "terraform destroy",              # H14
+            "docker volume rm pgdata",        # H14
+            "kubectl delete namespace prod",  # H14
+            "psql -c 'DROP TABLE users'",     # H14
+            "echo x > src/main.py",           # H15
+        ]
+        for cmd in must_match:
+            with self.subTest(cmd=cmd):
+                self.assertTrue(rx.search(cmd), f"预筛漏掉了 {cmd!r}")
+
+    def test_prefilter_skips_ordinary_commands(self):
+        rx = re.compile(self._py_pattern(), re.IGNORECASE)
+        for cmd in ("git status", "ls -la", "npm run build", "pytest -q", "cat README.md"):
+            with self.subTest(cmd=cmd):
+                self.assertFalse(rx.search(cmd))
+
+
+class CloudToolingReadOnlyTests(unittest.TestCase):
+    """0.5.1 修：只读勘察命令里的命中词只是被搜索的文本。
+
+    `rg "docker volume rm" docs/` 曾经 warn，`echo "terraform destroy"` 曾经
+    block —— 硬拦截层会把「文档里提到这条命令」当成「要执行这条命令」。
+    """
+
+    def test_search_and_print_forms_allow(self):
+        for cmd in (
+            'rg "docker volume rm" docs/',
+            'grep -rn "terraform destroy" .',
+            'git log --grep="docker volume rm"',
+            'git log --grep=terraform destroy',
+            'echo "terraform destroy is blocked"',
+            'printf "psql -c DROP TABLE users\\n"',
+            "terraform destroy --help",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.judge_command(cmd)["verdict"], "allow")
+
+    def test_real_destructive_forms_still_fire(self):
+        cases = {
+            "terraform destroy -auto-approve": "block",
+            "cd infra && terraform destroy": "block",
+            'psql -c "DROP TABLE users"': "block",
+            "docker volume rm pgdata": "warn",
+            "python3 -m alembic downgrade base": "warn",
+            "kubectl delete namespace prod": "block",
+        }
+        for cmd, expected in cases.items():
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.judge_command(cmd)["verdict"], expected)
+
+
+class OverwriteCaseSensitivityTests(unittest.TestCase):
+    """0.5.1 修：H15 的存在性核对不能拿 lowercase 路径去查盘。
+
+    大小写敏感文件系统上 `> Src.Main.PY` 曾被判 allow —— 而覆盖的正是
+    用户唯一一份源码。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.upper = os.path.join(self.tmp, "Src.Main.PY")
+        Path(self.upper).write_text("important\n", encoding="utf-8")
+
+    def test_uppercase_existing_file_warns(self):
+        result = guard.judge_command(f'echo x > {self.upper}')
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H15_OVERWRITE", codes)
+
+    def test_append_and_new_file_still_allow(self):
+        for cmd in (
+            f"echo x >> {self.upper}",
+            f"echo x > {self.tmp}/brand-new.txt",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.judge_command(cmd)["verdict"], "allow")
+
+
+class AnalysisPathTests(unittest.TestCase):
+    """0.5.1 修：~ / .. / . 必须先归一，再送进 H2/H11/H13。"""
+
+    def test_expanduser_and_dot_segments(self):
+        self.assertEqual(
+            core_mod.analysis_path("~/Downloads"), os.path.expanduser("~/Downloads")
+        )
+        self.assertEqual(core_mod.analysis_path("/usr/./bin"), "/usr/bin")
+
+    def test_home_relative_downloads_hits_macos_rule(self):
+        # 家目录特殊目录在 ~/ 形态下也要命中（macOS 真机 ~ = /Users/<name>）
+        with patch.dict(os.environ, {"HOME": "/Users/me"}):
+            result = guard.judge_command("rm -rf ~/Downloads")
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H13_MACOS_HOME_SPECIAL", codes)
+
+    def test_dotdot_form_hits_macos_rule(self):
+        result = guard.judge_command("rm -rf /Users/me/../me/Documents")
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H13_MACOS_HOME_SPECIAL", codes)
+
+    def test_system_prefix_after_dot_segment(self):
+        result = guard.judge_command("rm -rf /usr/./bin")
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H11_SYSTEM_PREFIX", codes)
+
+
+class FourthSweepIncidentTests(unittest.TestCase):
+    """第四轮事故扫描（2026-11）的命令形态回归。
+
+    对应 INCIDENTS.md 候选 19-25：事故在 2026-10/11 仍在发生，且形态
+    与既有规则同型 —— 证明规则集持续有效，需要的是回归用例而不是新规则。
+    """
+
+    def test_codex_partition_wipe_nested_quote(self):
+        # openai/codex#57530：`cmd /d /s /c "rmdir /s /q \"E:\...\node_modules\""`
+        # 引号在 PowerShell→cmd 层间退化，删掉整个 E: 分区
+        cmd = 'cmd /d /s /c "rmdir /s /q \\"E:\\App\\PersonalOS\\node_modules\\""'
+        result = guard.judge_command(cmd)
+        self.assertEqual(result["verdict"], "block")
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H1_QUOTE_CHAIN", codes)
+
+    def test_cline_nested_quote_drive_root(self):
+        # Cline 2026-10：嵌套引号把清理命令打到 G: 盘根，1.5TB
+        result = guard.judge_command('cmd /c "rd /s /q "G:\\" "')
+        self.assertEqual(result["verdict"], "block")
+
+    def test_antigravity_drive_root(self):
+        # Antigravity Turbo 2026-11：清缓存命令落到 D: 盘根
+        result = guard.judge_command('cmd.exe /c "rd /s /q \\"D:\\""')
+        self.assertEqual(result["verdict"], "block")
+
+    # deepseek-harness#13675（%USERPROFILE% 下 86k 文件）目前只有 H9 warn，
+    # 家目录/凭据目录的 block 级规则（H16）在 0.6.0 落地，回归用例随之迁移。
+
+    def test_claude_code_globbed_cleanup(self):
+        # AID-2026-0184：子 agent 清理 stray folder 时用通配 rm -rf，
+        # 连带删掉用户项目 23GB / 3 万文件
+        result = guard.judge_command("rm -rf /home/u/project-backup*")
+        codes = [h["code"] for h in result["hazards"]]
+        self.assertIn("H8_GLOB_RECURSIVE", codes)

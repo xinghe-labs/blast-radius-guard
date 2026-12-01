@@ -135,6 +135,7 @@ python scripts/guard.py command "rm -rf /mnt/d/data" --json
 | H12 | 目标是挂载点（删除作用于整个卷） | Linux/macOS | block |
 | H13 | 目标是 macOS 家目录特殊目录（Documents/Library…） | macOS | block |
 | H14 | 云/容器/ORM 工具破坏性动词（terraform destroy、prisma migrate reset、docker 卷删除、kubectl delete namespace、SQL DROP） | 全平台 | warn/block |
+| H15 | 覆盖型销毁（通配 mv/cp 落入已存在目录、`>` 重定向清空非空文件） | 全平台 | warn |
 
 ## 代码结构（0.2 起拆包；0.3 起 find/git 意图在 core.py 内原生解析）
 
@@ -167,7 +168,7 @@ python -m unittest discover tests -v
 以下项已由 CI 的 `ubuntu-latest` / `windows-latest` / `macos-latest` runner
 或真机 E2E 覆盖：
 
-- [x] 单元测试（101 个，含 H3/H4/H11-H14/find/git 断言、中文社区事故回归与过度拦截反例）在
+- [x] 单元测试（131 个，含 H3/H4/H11-H15/find/git 断言、中文社区与第四轮事故回归、预筛一致性比对、过度拦截反例）在
   ubuntu + windows + macos 三个 runner 上跑
 - [x] macOS 真机回归（H3 APFS 大小写、H13 家目录特殊目录）——由
   `macos-latest` runner 真机执行，不再是仅静态判定
@@ -193,7 +194,7 @@ python -m unittest discover tests -v
 规则集未经实战，你的真实使用是最有价值的数据源。遇到以下情况请开
 [误报/漏报 issue](https://github.com/xinghe-labs/blast-radius-guard/issues/new?template=false-positive.yml)：
 
-- **误报**：安全的命令被 block（比如正常的清理脚本被拦）
+- **误报**：安全的命令被 block（比如正常的清理脚本被拦，或 `rg "terraform destroy"` 被当成要执行）
 - **漏报**：危险的命令被 allow/warn
 
 模板会引导你贴出命令原文、OS 和 `--json` 判定输出——这是调规则需要的全部信息。

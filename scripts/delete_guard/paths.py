@@ -201,6 +201,42 @@ def has_cjk(s: str) -> bool:
     return False
 
 
+def same_path(a: str, b: str) -> bool:
+    """大小写敏感的字面比较（H3 用）。
+
+    os.path.normcase 在 Windows 上会 lowercase 整条路径 —— 用它比较
+    "目标 vs 磁盘真实路径" 等于把 H3 在唯一真正需要它的平台上关掉：
+    D:\\CampusconnECT 与 D:\\CampusConnect 会被判成同一个路径。
+    normpath 只做分隔符/.. 归一，保留大小写。
+    """
+    try:
+        return os.path.normpath(os.path.expanduser(a)) == os.path.normpath(
+            os.path.expanduser(b)
+        )
+    except (TypeError, ValueError, OSError):
+        return False
+
+
+def analysis_path(target: str) -> str:
+    """把目标归一成"判定用的绝对形态"：展开 ~ 与 $HOME、合并 .. / .、
+    统一分隔符，但**不做存在性检查也不做 realpath**（realpath 会跟掉
+    junction，H4 需要看到链接本身）。
+
+    目的：让 `~/Downloads`、`/Users/me/../me/Documents`、`D:\\a\\..\\`
+    这类形态在 H2/H11/H13 面前与它们的绝对形态等价。
+    """
+    p = target.strip().strip("'\"")
+    if not p:
+        return p
+    try:
+        p = os.path.expanduser(os.path.expandvars(p))
+    except (TypeError, ValueError):
+        return p
+    if is_windows_style_path(p) and not p.startswith("/"):
+        return ntpath.normpath(p)
+    return os.path.normpath(p) if p.startswith("/") else p
+
+
 def is_ancestor_of_cwd(target: str, cwd: str) -> bool:
     try:
         t = os.path.abspath(os.path.expanduser(target))
@@ -238,11 +274,18 @@ def overwrite_risk(command: str) -> str | None:
     返回形态描述，不命中 None。
     """
     import os as _os
-    norm = _norm_cmd(command)
+    # 保留大小写：目标路径要做真实存在性核对，lowercase 后
+    # 在大小写敏感的 FS（ext4/APFS 敏感卷）上会永远查不到
+    # （0.5.1 修：`> Src.Main.PY` 曾被判成 allow）
+    norm = _norm_cmd_preserve_case(command)
 
     # 形态 1/3：mv / cp 批量覆盖（通配符源 + 已存在目标目录）
     # 允许 -r/-rf/-a 等旗标夹在动词与源之间
-    m = re.search(r"\b(mv|cp)\s+(?:-[a-zA-Z]+\s+)?(\S*\*[\S\s]*?)\s+(\S+)$", norm)
+    m = re.search(
+        r"\b(mv|cp)\s+(?:-[a-zA-Z]+\s+)?(\S*\*[\S\s]*?)\s+(\S+)$",
+        norm,
+        re.IGNORECASE,
+    )
     if m and "*?" not in m.group(3):
         dest = m.group(3).strip("'\"")
         if _os.path.isdir(dest):
@@ -252,7 +295,10 @@ def overwrite_risk(command: str) -> str | None:
             )
 
     # 形态 2：> 重定向到已存在非空文件（>> 追加不拦：负向前瞻排除 >>）
-    m = re.search(r"(?:^|&&|;)\s*[^&;]*?(?<!>)>(?!>)\s*(\S+)\s*(?:2>|&|$)", norm)
+    m = re.search(
+        r"(?:^|&&|;)\s*[^&;]*?(?<!>)>(?!>)\s*(\S+)\s*(?:2>|&|$)",
+        norm,
+    )
     if m:
         target = m.group(1).strip("'\"")
         if _os.path.isfile(target):
@@ -268,6 +314,51 @@ def _norm_cmd(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+def _norm_cmd_preserve_case(text: str) -> str:
+    """只归一空白，不动大小写（路径要拿去核磁盘）。"""
+    return " ".join(text.split())
+
+
+# 只读勘察类命令：它们出现在命令行时，命中词很可能只是被搜索/打印的
+# 文本，而不是要执行的动词（`rg "docker volume rm" docs/`、
+# `git log --grep="terraform destroy"`、`echo "不要跑 terraform destroy"`）。
+_READONLY_HEADS = {
+    "grep", "rg", "ag", "ack", "egrep", "fgrep", "ack-grep",
+    "echo", "printf", "cat", "head", "tail", "less", "more", "bat",
+    "man", "which", "whereis", "type", "history", "ls", "dir", "stat",
+    "file", "diff", "wc",
+}
+# git 只读子命令（其余 git 子命令仍按原样匹配）
+_READONLY_GIT_SUBS = {
+    "log", "show", "grep", "diff", "blame", "status", "branch",
+    "remote", "tag", "rev-parse", "ls-files", "describe", "shortlog",
+}
+
+
+def _readonly_head(norm: str) -> bool:
+    """命令首段（跳过 cd … &&）是否为只读勘察类命令。"""
+    body = norm.strip()
+    for _ in range(4):
+        stripped = re.sub(r"^cd\s+[^&;|]+\s*(?:&&|;|\|\|)\s*", "", body)
+        if stripped == body:
+            break
+        body = stripped
+    tokens = body.split()
+    if not tokens:
+        return False
+    head = tokens[0].lstrip("(").lower()
+    if head == "git":
+        sub = tokens[1].lower() if len(tokens) > 1 else ""
+        return sub in _READONLY_GIT_SUBS
+    return head in _READONLY_HEADS
+
+
+def _inside_quotes(norm: str, pos: int) -> bool:
+    """pos 处是否处于引号内（单引号或双引号奇数个即在内）。"""
+    before = norm[:pos]
+    return (before.count('"') % 2 == 1) or (before.count("'") % 2 == 1)
+
+
 def cloud_tool_match(command: str) -> tuple[str, str] | None:
     """H14：命令是否命中云/容器/ORM 工具的破坏性形态。
 
@@ -275,10 +366,22 @@ def cloud_tool_match(command: str) -> tuple[str, str] | None:
     先做直接前缀/包含匹配；SQL 破坏语句经引号内提取二次检测。
     """
     norm = _norm_cmd(command)
+    # 只读勘察命令（grep/rg/echo/git log …）里的命中词只是被搜索的文本，
+    # 不是要执行的动词 —— 否则 `rg "docker volume rm" docs/` 会被 warn，
+    # `echo "不要跑 terraform destroy"` 会直接 block（0.5.1 修）
+    if _readonly_head(norm):
+        return None
+    if "--help" in norm or " -h " in norm:
+        return None
     # SQL 破坏语句优先于工具表匹配（TRUNCATE/DROP 的破坏语义精确，block 级）
-    if re.search(r"\b(drop\s+(table|database|schema)\b|truncate\b)", norm):
-        if re.search(r"\b(psql|mysql|mariadb|sqlite3|sqlcmd|neon|supabase)\b|\b(npx|yarn|pnpm)\s+\w+\s+db\b", norm):
-            return "sql drop/truncate", "prisma blog 2026-07, claude-code Neon truncate 2026-07"
+    sql_stmt = re.search(r"\b(drop\s+(table|database|schema)\b|truncate\b)", norm)
+    sql_client = re.search(
+        r"\b(psql|mysql|mariadb|sqlite3|sqlcmd|neon|supabase)\b"
+        r"|\b(npx|yarn|pnpm)\s+\w+\s+db\b",
+        norm,
+    )
+    if sql_stmt and sql_client:
+        return "sql drop/truncate", "prisma blog 2026-07, claude-code Neon truncate 2026-07"
     tables = [
         (DOCKER_DESTRUCTIVE, "claude-code#14944/#41357, deedglass compose-down-v"),
         (K8S_DESTRUCTIVE, "deedglass kubectl-delete, agenticcontrolplane 2026-04"),
@@ -289,8 +392,14 @@ def cloud_tool_match(command: str) -> tuple[str, str] | None:
         for shape in table:
             # 包含式匹配：python -m alembic downgrade base、cd x && terraform
             # destroy 等前缀形态也要命中（形状本身是多词短语，误配风险低）
-            if shape in norm:
-                return shape, evidence
+            idx = norm.find(shape)
+            if idx < 0:
+                continue
+            # 引号内的命中交给上层：psql -c "DROP …" 是真执行，
+            # 而 echo "terraform destroy" 已被 _readonly_head 拦在上面
+            if _inside_quotes(norm, idx):
+                continue
+            return shape, evidence
     return None
 
 

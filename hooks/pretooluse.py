@@ -30,12 +30,28 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 GUARD_TIMEOUT = 5
 RELEVANT_TOOLS = {"Bash", "PowerShell"}
+
+# 快速预筛（与 src/extension.ts 的同名模式保持逐字一致，测试会比对两边）：
+# 不含删除/移动/破坏性工具动词的命令直接放行，省掉一次 Python 子进程。
+# 0.5.1 修：旧版只认 shell 删除动词，H14（云/容器/ORM/SQL）与 H15（> 重定向）
+# 的 block 判定永远到不了 hook —— 硬拦截层对这两类规则形同虚设。
+QUICK_PREDICATE_SRC = (
+    r"(?:\b(?:rm|rmdir|del|erase|rd|unlink|shred|trash|remove-item|ri|move-item|"
+    r"mv|move|sudo|doas|su)\b)"
+    r"|(?:\bgit\s+(?:clean|worktree|rm)\b)"
+    r"|(?:\bfind\b[^|;]*?-delete\b)"
+    r"|(?:\b(?:docker|terraform|pulumi|kubectl|prisma|alembic|drizzle|railway|"
+    r"gcloud|supabase|neon|kiro|psql|mysql|mariadb|sqlite3|sqlcmd|aws)\b)"
+    r"|>>?"
+)
+QUICK_PREDICATE = re.compile(QUICK_PREDICATE_SRC, re.IGNORECASE)
 
 _PY_CACHE: list[str] | None = None
 
@@ -69,13 +85,6 @@ def resolve_python() -> list[str] | None:
     return None
 # 注：find -delete 形态不在判定范围（见 SKILL.md「范围外形态」），
 # 预筛不含它，避免永不匹配的死条目。
-QUICK_PREDICATE = (
-    "rm ", "rm -", "rmdir", "del ", "erase", "rd ", "unlink", "shred",
-    "remove-item", "move-item", " move ", "mv ", "sudo rm", "trash ",
-    "rmrf",
-)
-
-
 def guard_path() -> Path | None:
     here = Path(__file__).resolve().parent.parent
     p = here / "scripts" / "guard.py"
@@ -103,8 +112,8 @@ def main() -> int:
         )
         return 2
 
-    low = command.lower()
-    if not any(tok in low for tok in QUICK_PREDICATE):
+    low = command
+    if not QUICK_PREDICATE.search(low):
         return 0
 
     gp = guard_path()

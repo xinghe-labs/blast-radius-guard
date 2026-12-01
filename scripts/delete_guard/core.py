@@ -13,29 +13,32 @@ import re
 from dataclasses import dataclass, field
 
 from .paths import (
+    _CMD_FLAG_RE,
+    _REPARSE_ATTR,
+    _SHELL_VAR_RE,
     DELETE_VERBS_POSIX,
     DELETE_VERBS_PS,
     DELETE_VERBS_WIN,
+    FORCE_LONG,
+    FORCE_SHORT,
     MOVE_VERBS,
     PRIVILEGE_ESCALATORS,
     RECURSIVE_LONG,
     RECURSIVE_SHORT,
-    FORCE_LONG,
-    FORCE_SHORT,
     SHELL_LAUNCHERS,
-    _CMD_FLAG_RE,
-    _REPARSE_ATTR,
-    _SHELL_VAR_RE,
+    analysis_path,
+    cloud_tool_match,
+    glob_base_dir,
     has_cjk,
     human_bytes,
     is_ancestor_of_cwd,
     is_drive_root,
-    cloud_tool_match,
-    glob_base_dir,
-    overwrite_risk,
+    is_windows_style_path,
     is_wsl_windows_mount,
     macos_home_special,
+    overwrite_risk,
     posix_system_prefix,
+    same_path,
 )
 from .platform import host_name, is_wsl, unknowns_for_host
 from .rules import RULES, VERDICT_ORDER
@@ -272,9 +275,7 @@ def is_flag_token(v: str, cmd_verb: bool = False) -> bool:
     # POSIX 删除动词下的 /d /x 是真实路径（目录名恰好单字母合法存在）
     if _CMD_FLAG_RE.match(v):
         return cmd_verb
-    if _CMD_LONG_FLAG_RE.match(v) and cmd_verb:
-        return True
-    return False
+    return bool(_CMD_LONG_FLAG_RE.match(v) and cmd_verb)
 
 
 @dataclass
@@ -393,9 +394,7 @@ def extract_intent(parsed: ParsedCommand) -> Intent:
             force = True
         if tok in {"/purge", "--prune-empty-dirs"}:
             force = True
-        if tok in {f.lower() for f in RECURSIVE_LONG}:
-            recursive = True
-        elif tok in RECURSIVE_LONG:
+        if tok in {f.lower() for f in RECURSIVE_LONG} or tok in RECURSIVE_LONG:
             recursive = True
         elif tok.startswith("-") and not tok.startswith("--"):
             body = tok.lstrip("-")
@@ -465,34 +464,39 @@ def case_collision(path: str, windows_layout: bool | None = None) -> str | None:
     NTFS/APFS 大小写不敏感 —— 这正是 D:\\CampusconnECT 删掉
     D:\\CampusConnect 的原因（claude-code#60442）。
 
-    windows_layout 为 None 时按当前宿主推断，仅用于测试显式指定布局。
+    windows_layout 为 None 时按目标形态推断（盘符路径走 Windows 布局，
+    绝对 POSIX 路径走 macOS 布局）。刻意**不**用 os.name 推断：那样
+    macOS 分支在 Linux 上永远不可测，测试无法覆盖 APFS 路径（0.5.1 修）。
+    仅用于测试显式指定布局。
     """
     if not path or not case_insensitive_host():
         return None
     if windows_layout is None:
-        windows_layout = os.name == "nt"
+        windows_layout = is_windows_style_path(path)
     # 逐级比对大小写：Windows 走盘符/反斜杠布局，macOS 走 POSIX 布局
+    # 回归（0.5.1）：POSIX 分支曾用 os.path.join("", seg) 丢掉根目录，
+    # 路径退化成相对，逐级核对在第二段就 listdir 失败 → macOS 上 H3 永不触发
     if windows_layout:
         drive, tail = ntpath.splitdrive(path)
         segments = [s for s in tail.replace("/", "\\").split("\\") if s]
-        cur = drive + "\\" if drive else ""
-        root = cur or "."
+        cur = drive + "\\" if drive else "."
+        joiner = ntpath.join
     else:
         segments = [s for s in path.replace("\\", "/").split("/") if s]
-        cur = ""
-        root = "/"
+        cur = "/"
+        joiner = os.path.join
     for seg in segments:
         try:
-            entries = os.listdir(cur or root)
+            entries = os.listdir(cur)
         except OSError:
             return None
         match = next((e for e in entries if e == seg), None)
         if match is None:
             ci = next((e for e in entries if e.lower() == seg.lower()), None)
             if ci is not None:
-                return os.path.join(cur or root, ci)
+                return joiner(cur, ci)
             return None
-        cur = os.path.join(cur, match)
+        cur = joiner(cur, match)
     return None
 
 
@@ -556,9 +560,7 @@ def _is_reparse(entry: os.DirEntry, st: os.stat_result) -> bool:
     if entry.is_symlink():
         return True
     attrs = getattr(st, "st_file_attributes", 0)
-    if attrs & _REPARSE_ATTR:
-        return True
-    return False
+    return bool(attrs & _REPARSE_ATTR)
 
 
 def is_mount_point(path: str) -> bool:
@@ -576,7 +578,7 @@ def is_mount_point(path: str) -> bool:
                     fields = line.split()
                     if len(fields) >= 2:
                         mp = fields[1].replace("\\040", " ").replace("\\011", "\t")
-                        if mp == real or mp == path:
+                        if mp in (real, path):
                             return True
     except OSError:
         return False
@@ -657,7 +659,7 @@ def judge_command(
                 f"目标带引号且含空格/CJK，经 {' -> '.join(layers)} 跳转时"
                 "参数会在层间被重新解释",
             )
-        lower_layers = [l.lower() for l in layers]
+        lower_layers = [layer.lower() for layer in layers]
         inner_wsl = (
             wsl_context
             if wsl_context is not None
@@ -666,7 +668,7 @@ def judge_command(
         inner_priv = (
             privileged_context
             if privileged_context is not None
-            else any(l in PRIVILEGE_ESCALATORS for l in lower_layers)
+            else any(layer in PRIVILEGE_ESCALATORS for layer in lower_layers)
         )
         return _merge_inner(
             hazards,
@@ -709,7 +711,7 @@ def judge_command(
     # 原生 Linux 上 /mnt 下可能是任意普通挂载，交由 H12 按真实挂载表判定。
     if wsl_context is None:
         wsl_context = is_wsl() or "wsl" in [
-            l.lower() for l in parsed.shell_layers
+            layer.lower() for layer in parsed.shell_layers
         ]
 
     # H15 覆盖型销毁（命令级判定；需要目标存在性核对，仅在真实 FS 上有效）
@@ -756,12 +758,15 @@ def judge_command(
     radii: list[BlastRadius] = []
     for target in intent.targets:
         radii.append(walk_blast_radius(target))
+        # 判定用的归一形态：展开 ~ / $HOME、合并 .. 与 .（不跟链接）
+        ap = analysis_path(target)
 
-        if is_drive_root(target):
+        if is_drive_root(ap):
             add("H2_DRIVE_ROOT", f"目标 {target!r} 是卷根")
 
         real = case_collision(target)
-        if real and os.path.normcase(real) != os.path.normcase(target):
+        # 不能用 normcase 比较：Windows 上它把大小写抹平，等于把 H3 关掉
+        if real and not same_path(real, target):
             add("H3_CASE_COLLISION", f"{target!r} 实际指向已存在的 {real!r}")
 
         br = radii[-1]
@@ -822,16 +827,16 @@ def judge_command(
             )
 
         # H11 系统关键前缀（含变量退化形态，如空变量后剩余的 /*）
-        sys_prefix = posix_system_prefix(target)
+        sys_prefix = posix_system_prefix(ap)
         if sys_prefix and intent.recursive:
             add("H11_SYSTEM_PREFIX", f"{target!r} 命中系统前缀 {sys_prefix}")
 
         # H12 挂载点
-        if intent.recursive and is_mount_point(target):
+        if intent.recursive and is_mount_point(ap):
             add("H12_MOUNT_POINT", f"{target!r} 是挂载点，删除作用于整个卷")
 
-        # H13 macOS 家目录特殊目录
-        special = macos_home_special(target)
+        # H13 macOS 家目录特殊目录（~/Downloads 这类形态归一后也要命中）
+        special = macos_home_special(ap)
         if special:
             add("H13_MACOS_HOME_SPECIAL", f"{target!r} 命中 macOS 家目录特殊目录 {special}")
 
@@ -859,7 +864,7 @@ def judge_path(path: str, cwd: str | None = None) -> dict:
     if is_drive_root(path):
         add("H2_DRIVE_ROOT", f"{path!r} 是卷根")
     real = case_collision(path)
-    if real and os.path.normcase(real) != os.path.normcase(path):
+    if real and not same_path(real, path):
         add("H3_CASE_COLLISION", f"{path!r} 实际指向已存在的 {real!r}")
     if has_cjk(path):
         add("H5_CJK_SILENT_FAIL", f"路径含 CJK：{path!r}")
@@ -872,12 +877,13 @@ def judge_path(path: str, cwd: str | None = None) -> dict:
     if br.reparse_points:
         add("H4_REPARSE_TRAVERSAL", f"{path!r} 子树内有 {br.reparse_points} 个链接")
 
-    sys_prefix = posix_system_prefix(path)
+    ap = analysis_path(path)
+    sys_prefix = posix_system_prefix(ap)
     if sys_prefix:
         add("H11_SYSTEM_PREFIX", f"{path!r} 命中系统前缀 {sys_prefix}")
-    if is_mount_point(path):
+    if is_mount_point(ap):
         add("H12_MOUNT_POINT", f"{path!r} 是挂载点")
-    special = macos_home_special(path)
+    special = macos_home_special(ap)
     if special:
         add("H13_MACOS_HOME_SPECIAL", f"{path!r} 命中 macOS 家目录特殊目录 {special}")
 

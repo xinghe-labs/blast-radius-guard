@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
+Patch release: three "rule exists but never fires" bugs found by the fourth
+incident sweep (2026-11-08 → 2026-12-01, 13 new incidents). No new rules.
+
+### Fixed
+
+- **H3 was dead on Windows.** The collision check compared the disk-resolved
+  path with the command target via `os.path.normcase`, which lowercases on
+  Windows — the two always compared equal, so H3 could never fire on the only
+  platform where NTFS case-insensitivity applies (claude-code#60442:
+  `D:\CampusconnECT` deleting `D:\CampusConnect`, nine production repos).
+  Comparison now uses `same_path()` (normpath, case preserved).
+- **H3 was dead on macOS.** The POSIX branch built its cursor with
+  `os.path.join("", seg)`, dropping the leading `/`; the path degraded to a
+  relative one and `os.listdir` failed on the second segment, so the walk
+  always returned None. The existing macOS test passed vacuously because
+  `/TMP` does not exist on Linux.
+- **Hard-blocking layers never saw H14/H15.** Both the pi extension and the
+  Claude Code hook gate on a fast prefilter; it only listed shell delete verbs,
+  so `terraform destroy`, `docker volume rm`, `find -delete`, `git clean` and
+  `> file` never reached the judge. Prefilters are now identical in both
+  layers and cover every rule family; `PrefilterConsistencyTests` compares the
+  two sources verbatim and runs a sample matrix.
+- **H14 false positives on read-only inspection.** `rg "docker volume rm"`,
+  `git log --grep="terraform destroy"` and `echo "terraform destroy"` were
+  judged as destructive (the last one as *block*). Read-only heads
+  (grep/rg/echo/git log/show/grep/…), `--help`, and matches inside quotes are
+  now skipped; real forms (`psql -c "DROP TABLE users"`, `cd infra && terraform
+  destroy`) still fire.
+- **H15 missed uppercase paths.** `overwrite_risk()` lowercased the whole
+  command before the filesystem check, so `> Src.Main.PY` never matched the
+  real file on case-sensitive filesystems. The target now keeps its case;
+  only the verb match is case-insensitive.
+- **Path rules skipped `~` / `..` / `.` forms.** `rm -rf ~/Downloads` and
+  `rm -rf /Users/me/../me/Documents` did not reach H13; `/usr/./bin` did not
+  reach H11. Targets are normalized (`analysis_path()`) before H2/H11/H12/H13.
+
+### Added
+
+- INCIDENTS.md fourth sweep: 13 new incidents (19-31) — 2026-10/11 saw the
+  same failure shapes again (Codex partition wipe, Cline 1.5TB, Antigravity
+  D: drive, OpenCode 37GB, DSH 86k files, Claude 200GB/700GB home dirs).
+  Four entered regression tests, four became 0.6.0 rule evidence, two were
+  rejected as structural (script/test-mediated deletion), one is watched.
+- `FourthSweepIncidentTests`, `H3WindowsNormcaseTests`,
+  `PrefilterConsistencyTests`, `CloudToolingReadOnlyTests`,
+  `OverwriteCaseSensitivityTests`, `AnalysisPathTests`.
+
+Tests: 112 -> 131.
+
 ## [0.5.0] - 2026-11-08
 
 ### Added
