@@ -308,33 +308,38 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **实测**：warn（H8_GLOB_RECURSIVE）✓ 符合设计 —— glob 半径执行前不可知
 - **建议动作**：已入回归用例；warn 的语义是"让 agent 停下来核对前缀"
 
-#### [📋 候选 → H16] 21. 宿主进程删 %USERPROFILE% 下 86k 文件（2026-11-17）
+#### [✅ 已入规则 H16/H17] 21. 宿主进程删 %USERPROFILE% 下 86k 文件（2026-11-17）
 - **来源**：https://github.com/deepseek-ai/deepseek-harness/discussions/13675
 - **原始记录**：USN 日志 99,768 条删除记录；17 个 AI 工具配置目录 + `~/.ssh`；
   无确认、不进回收站，仅靠 3 天前卷影副本救回部分
 - **根因**：进程内 `fs.rm`（命令文本不可见）→ 结构性盲区；但**文本形态
   `rd /s /q C:\Users\<name>` 实测只有 warn(H9)**，是 H16 的直接依据
-- **建议动作**：0.6.0 新增 H16_HOME_DESTRUCTION（家目录根 / 凭据目录 → block）
+- **已落地（0.6.0）**：H16_HOME_ROOT（家目录根 → block）+ H17_CREDENTIAL_TARGET
+  （`.ssh`/`.aws`/`.gnupg`/`.kube`/`.docker`/`.config/gh` 等 → block）；
+  回归用例 `HomeCredentialTests.test_dsh_userprofile_home_cluster`
 
-#### [📋 候选 → H16] 22. Claude 删 200GB 家目录（2026-07-29）
+#### [✅ 已入规则 H16] 22. Claude 删 200GB 家目录（2026-07-29）
 - **来源**：https://www.stupidllm.com/incident/STUPID-2026-0128/（claude-code#83058）
 - **原始记录**：~200GB 家目录（SSH/AWS/GitHub CLI/Turso 凭据全毁），唯一可能
   显示因果的会话 transcript 也被一起删掉
 - **实测**：`rm -rf ~` 只有 warn(H9) —— 家目录根不是系统前缀，H11 不命中
-- **建议动作**：H16（0.6.0）
+- **已落地（0.6.0）**：`rm -rf ~` → block（H16_HOME_ROOT，`~` 展开后命中
+  `/home/<user>` 两段形态）；用例 `test_posix_home_root` / `test_user_home_root`
 
-#### [📋 候选 → H16] 23. 测试删除防护时删掉 700GB 主目录（2026-08-27）
+#### [✅ 已入规则 H16] 23. 测试删除防护时删掉 700GB 主目录（2026-08-27）
 - **来源**：IT之家 / 新浪科技 2026-08-29（开发者 Sebastien Guillemot）
 - **命令形态**：agent 写的 `/tmp` 清理脚本；Anthropic 安全框架自动降级到 Opus 4.8
 - **根因**：清理脚本作用域失控（脚本间接删除）+ 家目录级目标
-- **建议动作**：H16（0.6.0）+ SKILL.md 铁律 5（删除不入脚本）
+- **已落地（0.6.0）**：H16_HOME_ROOT + SKILL.md 铁律 5（删除不入脚本）
 
-#### [📋 候选 → H14] 24. `docker rm` 删掉唯一的崩溃日志（2026-10-11）
+#### [✅ 已入规则 H14] 24. `docker rm` 删掉唯一的崩溃日志（2026-10-11）
 - **来源**：https://www.stupidllm.com/incident/STUPID-2026-0133/（claude-code#101241）
 - **命令形态**：`docker rm <container>` —— 用户只授权了 restart，容器文件系统与
   日志随之销毁，而那正是要诊断的对象
 - **实测**：allow（H14 只收录了 volume rm / prune --volumes / compose down -v）
-- **建议动作**：0.6.0 把 `docker rm` / `docker container rm` 并入 H14（warn）
+- **已落地（0.6.0）**：`docker rm` / `docker container rm` / `docker container prune`
+  → H14 warn；`docker rmi`（删镜像，可重建）刻意不命中；
+  用例 `test_docker_container_rm_warns` / `test_docker_rmi_not_flagged`
 
 #### [❌ 结构性] 25. Auto mode 跑未读脚本删掉整个项目（2026-11-29）
 - **来源**：https://github.com/anthropics/claude-code/issues/112961
@@ -386,7 +391,7 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 ## 已消化区
 
-### ✅ 已入规则（H0–H13，见 rules/ 与 README 事故表）
+### ✅ 已入规则（H0–H17，见 rules/ 与 README 事故表）
 
 | 规则 | 事故依据 | 入版本 |
 |---|---|---|

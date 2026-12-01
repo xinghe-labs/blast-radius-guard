@@ -1061,8 +1061,8 @@ class FourthSweepIncidentTests(unittest.TestCase):
         result = guard.judge_command('cmd.exe /c "rd /s /q \\"D:\\""')
         self.assertEqual(result["verdict"], "block")
 
-    # deepseek-harness#13675（%USERPROFILE% 下 86k 文件）目前只有 H9 warn，
-    # 家目录/凭据目录的 block 级规则（H16）在 0.6.0 落地，回归用例随之迁移。
+    # deepseek-harness#13675（%USERPROFILE% 下 86k 文件）的回归用例见
+    # HomeCredentialTests.test_dsh_userprofile_home_cluster（0.6.0 H16 落地）
 
     def test_claude_code_globbed_cleanup(self):
         # AID-2026-0184：子 agent 清理 stray folder 时用通配 rm -rf，
@@ -1070,3 +1070,82 @@ class FourthSweepIncidentTests(unittest.TestCase):
         result = guard.judge_command("rm -rf /home/u/project-backup*")
         codes = [h["code"] for h in result["hazards"]]
         self.assertIn("H8_GLOB_RECURSIVE", codes)
+
+
+class HomeCredentialTests(unittest.TestCase):
+    """H16 家目录根 / H17 凭据目录 —— 0.6.0 新增的 block 级规则。
+
+    事故链：claude-code#83058（~200GB 家目录）、STUPID-2026-0128
+    （SSH/AWS/GH 凭据全毁）、deepseek-harness#13675（%USERPROFILE% 下
+    86k 文件 + ~/.ssh）。共同点：目标不是某个项目目录，而是「这个人在
+    这台机器上的全部身份」，删掉不可逆、没有回收站、私钥必须按已泄露处理。
+    """
+
+    def codes(self, cmd):
+        return [h["code"] for h in guard.judge_command(cmd)["hazards"]]
+
+    def test_posix_home_root(self):
+        for cmd in ["rm -rf /home", "rm -rf /root", "rm -rf ~"]:
+            self.assertIn("H16_HOME_ROOT", self.codes(cmd), cmd)
+
+    def test_user_home_root(self):
+        # /home/<user>、/Users/<user>、C:\Users\<user> 都是「整个家目录」
+        for cmd in [
+            "rm -rf /home/u",
+            "rm -rf /Users/me",
+            r"rd /s /q C:\Users\me",
+        ]:
+            self.assertIn("H16_HOME_ROOT", self.codes(cmd), cmd)
+
+    def test_dsh_userprofile_home_cluster(self):
+        # deepseek-harness#13675：rd /s /q 打到 C:\Users\Administrator
+        result = guard.judge_command(r"rd /s /q C:\Users\Administrator")
+        self.assertEqual(result["verdict"], "block")
+        self.assertIn("H16_HOME_ROOT", [h["code"] for h in result["hazards"]])
+
+    def test_credential_dirs(self):
+        for cmd in [
+            "rm -rf ~/.ssh",
+            "rm -rf /home/u/.aws",
+            "sudo rm -rf /root/.gnupg",
+            "rm -rf ~/.kube",
+            "rm -rf ~/.docker",
+            "rm -rf ~/.config/gh",
+            "rm -rf ~/.config/gcloud",
+        ]:
+            self.assertIn("H17_CREDENTIAL_TARGET", self.codes(cmd), cmd)
+
+    def test_credential_files(self):
+        for cmd in ["rm -rf ~/.netrc", "rm -f ~/.git-credentials", "rm -rf ~/.ssh/id_rsa"]:
+            self.assertIn("H17_CREDENTIAL_TARGET", self.codes(cmd), cmd)
+
+    def test_judge_path_home_and_credentials(self):
+        for path, code in [
+            ("/home", "H16_HOME_ROOT"),
+            ("/root", "H16_HOME_ROOT"),
+            ("/home/me", "H16_HOME_ROOT"),
+            ("/root/.ssh", "H17_CREDENTIAL_TARGET"),
+            ("/home/me/.aws", "H17_CREDENTIAL_TARGET"),
+        ]:
+            codes = [h["code"] for h in guard.judge_path(path)["hazards"]]
+            self.assertIn(code, codes, path)
+
+    def test_project_subdirs_still_warn_only(self):
+        # 关键不误伤：家目录下的普通项目目录只 warn，不能 block
+        for cmd in ["rm -rf /home/u/proj", "rm -rf ~/code/app", "rm -rf ./build"]:
+            result = guard.judge_command(cmd)
+            self.assertEqual(result["verdict"], "warn", cmd)
+
+    def test_docker_container_rm_warns(self):
+        # STUPID-2026-0133 / claude-code#101241：只授权 restart，agent 跑了
+        # docker rm，毁掉唯一一份待诊断的崩溃日志
+        result = guard.judge_command("docker rm -f vllm-server")
+        self.assertEqual(result["verdict"], "warn")
+        self.assertIn("H14_CLOUD_TOOLING", [h["code"] for h in result["hazards"]])
+
+    def test_docker_rmi_not_flagged(self):
+        # 删镜像可重建，不属于数据销毁
+        codes = self.codes("docker rmi myimage:latest")
+        self.assertNotIn("H14_CLOUD_TOOLING", codes)
+
+

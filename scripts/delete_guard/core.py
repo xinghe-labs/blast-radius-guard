@@ -30,6 +30,7 @@ from .paths import (
     cloud_tool_match,
     glob_base_dir,
     has_cjk,
+    home_destruction,
     human_bytes,
     is_ancestor_of_cwd,
     is_drive_root,
@@ -590,6 +591,11 @@ def is_mount_point(path: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _home_code(kind: str) -> str:
+    """home_destruction 的类别 → 规则码。"""
+    return "H17_CREDENTIAL_TARGET" if kind == "cred" else "H16_HOME_ROOT"
+
+
 def judge_command(
     command: str,
     cwd: str | None = None,
@@ -840,6 +846,15 @@ def judge_command(
         if special:
             add("H13_MACOS_HOME_SPECIAL", f"{target!r} 命中 macOS 家目录特殊目录 {special}")
 
+        # H16/H17 家目录根 & 凭据目录/文件：删除即不可逆、无回收余地。
+        # 家目录根只在递归删除时成灾（非递归只会 rmdir 失败），凭据目录/文件
+        # 即使单文件删除也已不可逆，故不受 recursive 约束。
+        hit = home_destruction(ap)
+        if hit:
+            kind, desc = hit
+            if kind == "cred" or intent.recursive:
+                add(_home_code(kind), f"{target!r} 命中{desc}")
+
     unknowns.extend(unknowns_for_host())
     if any(br.truncated for br in radii):
         unknowns.append("爆炸半径统计已达上限，实际文件数更多")
@@ -886,6 +901,10 @@ def judge_path(path: str, cwd: str | None = None) -> dict:
     special = macos_home_special(ap)
     if special:
         add("H13_MACOS_HOME_SPECIAL", f"{path!r} 命中 macOS 家目录特殊目录 {special}")
+    hit = home_destruction(ap)
+    if hit:
+        kind, desc = hit
+        add(_home_code(kind), f"{path!r} 命中{desc}")
 
     unknowns.extend(unknowns_for_host())
 

@@ -57,4 +57,22 @@ RULES_COMMON: dict[str, tuple[str, str, str]] = {
         "目标解析错误时没有任何回收余地",
         "macrumors#1176135 (sudo rm -R / .Spotlight-v100), steam-for-linux 2015",
     ),
+    # H16/H17：家目录根与凭据目录 —— 删除它们等于抹掉一个人在机器上的
+    # 全部身份（私钥、云凭据、未备份的成果）。事故链见 INCIDENTS.md 候选 21-23：
+    # ~200GB 家目录（claude-code#83058）、700GB 主目录、%USERPROFILE% 下
+    # 86k 文件（deepseek-harness#13675）、~/.ssh 全毁（私钥须按泄露处理）。
+    "H16_HOME_ROOT": (
+        "block",
+        "目标是家目录根本身（/home、/root、/home/<user>、/Users/<user>、"
+        "C:\\Users\\<user>），删除会毁掉整台机器上的个人数据与全部凭据",
+        "claude-code#83058 (~200GB home), STUPID-2026-0128, "
+        "deepseek-harness#13675 (86k files under %USERPROFILE%)",
+    ),
+    "H17_CREDENTIAL_TARGET": (
+        "block",
+        "目标是凭据/密钥目录或文件（.ssh/.aws/.gnupg/.kube/.docker、"
+        "id_rsa 等），删除不可逆且私钥必须按已泄露处理",
+        "STUPID-2026-0128 (SSH/AWS/GH credentials destroyed), "
+        "deepseek-harness#13675 (~/.ssh wiped)",
+    ),
 }

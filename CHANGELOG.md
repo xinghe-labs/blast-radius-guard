@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
+Minor release: two new block-level rules from the fourth incident sweep, plus
+`docker rm` folded into H14. All three come from incidents where the target was
+not "a project directory" but "this person's entire identity on the machine" —
+irreversible, no recycle bin, and destroyed private keys must be treated as
+leaked.
+
+### Added
+
+- **H16_HOME_ROOT (block).** Target is a home root itself: `/home`, `/root`,
+  `/home/<user>`, `/Users/<user>`, `C:\Users\<user>`. Evidence:
+  claude-code#83058 (~200GB home, including the transcript that would have
+  explained the cause), STUPID-2026-0128, deepseek-harness#13675
+  (86k files under `%USERPROFILE%`, `~/.ssh` among them), and the 700GB home
+  wipe reported by Sebastien Guillemot. Before this rule `rm -rf ~` was only
+  H9 warn — a home root is not a system prefix, so H11 never matched.
+- **H17_CREDENTIAL_TARGET (block).** Target is a credential/key directory or
+  file: `.ssh`, `.aws`, `.gnupg`, `.pki`, `.kube`, `.docker`, `.config/gh`,
+  `.config/gcloud`, `id_rsa`/`id_ed25519`/`id_ecdsa`, `.netrc`,
+  `.git-credentials`, `.npmrc`, `.pypirc`. Matched by segment sequence, so
+  `~/.ssh`, `/home/u/.ssh` and `C:\Users\u\.ssh` are all caught. Fires even
+  without `-r`: deleting a single key file is already irreversible.
+- `judge_path` now reports H16/H17 as well, so the "would this path be safe to
+  delete" question has the same answers as the command-level check.
+
+### Changed
+
+- **H14 now covers container-level deletion.** `docker rm`,
+  `docker container rm`, `docker container prune` → warn
+  (STUPID-2026-0133 / claude-code#101241: the user authorized a `restart`, the
+  agent ran `docker rm`, and the container filesystem holding the only copy of
+  the crash log under diagnosis was destroyed). `docker rmi` is deliberately
+  excluded — images are rebuildable, and the substring `docker rm` would
+  otherwise match it.
+- Home-root hits require `recursive` (a non-recursive delete of `/home` only
+  makes `rmdir` fail); credential hits do not.
+
+### Tests
+
+- 131 → 140 tests. New `HomeCredentialTests`: POSIX/macOS/Windows home roots,
+  `~` expansion, credential dirs and files, `judge_path` parity, the
+  deepseek-harness `%USERPROFILE%` regression, `docker rm` vs `docker rmi`, and
+  a negative set proving project subdirectories under a home dir still only
+  warn (`rm -rf /home/u/proj`, `rm -rf ~/code/app`, `rm -rf ./build`).
+
 ## [0.5.1] - 2026-12-01
 
 Patch release: three "rule exists but never fires" bugs found by the fourth

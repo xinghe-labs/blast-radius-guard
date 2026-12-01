@@ -201,6 +201,60 @@ def has_cjk(s: str) -> bool:
     return False
 
 
+# H16 家目录 / 凭据目录：递归删除这里 = 毁掉一个人在机器上的全部身份
+# （SSH/AWS/GitHub 凭据、未备份的工作成果）。依据见 INCIDENTS.md 候选 21-23：
+#   家目录整体 ~200GB（claude-code#83058）、700GB 主目录、
+#   %USERPROFILE% 下 86k 文件（deepseek-harness#13675）、~/.ssh 全毁。
+POSIX_HOME_ROOTS = {"home", "root"}
+
+# 凭据/密钥目录：按段序列匹配，不限前缀（~/.ssh、/home/u/.ssh、C:\Users\u\.ssh 同判）
+CREDENTIAL_DIRS = {
+    (".ssh",), (".aws",), (".gnupg",), (".pki",), (".kube",), (".docker",),
+    (".config", "gh"), (".config", "gcloud"),
+}
+# 单个凭据文件（删掉一个私钥同样是不可逆的凭据丢失）
+CREDENTIAL_FILES = {
+    ".netrc", ".git-credentials", ".npmrc", ".pypirc",
+    "id_rsa", "id_ed25519", "id_ecdsa",
+}
+
+
+def home_destruction(path: str) -> tuple[str, str] | None:
+    """H16/H17：目标是家目录根本身、或家目录下的凭据目录/文件。
+
+    返回 ("home" | "cred", 描述文本)，否则 None。
+    入参应是归一后的形态（analysis_path 已展开 ~ / $HOME / %USERPROFILE%）。
+    """
+    p = path.strip().strip("'\"")
+    if not p:
+        return None
+    norm = p.replace("\\", "/")
+    # 盘符路径（C:/Users/...）与 POSIX 路径共用 split，但跳过驱动器段
+    segs = [s for s in norm.split("/") if s and not (len(s) == 2 and s[1] == ":")]
+    if not segs:
+        return None
+    low = [s.lower() for s in segs]
+
+    # 1) POSIX 家目录根：/home、/root、/home/<user>
+    if len(low) == 1 and low[0] in POSIX_HOME_ROOTS:
+        return "home", f"家目录根 `/{low[0]}`（所有用户数据与凭据）"
+    # 2) 家目录根：/home/<user>、/Users/<user>、C:\\Users\\<user>（恰好两段）
+    if len(low) == 2 and low[0] in ("home", "users"):
+        return "home", f"家目录根 `/{segs[0]}/{segs[1]}`（全部个人数据与凭据）"
+
+    # 3) 凭据目录：任一段序列命中 CREDENTIAL_DIRS
+    for cred in CREDENTIAL_DIRS:
+        n = len(cred)
+        for i in range(len(low) - n + 1):
+            if tuple(low[i:i + n]) == cred:
+                shown = segs[i] if n == 1 else "/".join(segs[i:i + n])
+                return "cred", f"凭据/密钥目录 `{shown}`"
+    # 4) 凭据文件
+    if low[-1] in CREDENTIAL_FILES:
+        return "cred", f"凭据文件 `{segs[-1]}`"
+    return None
+
+
 def same_path(a: str, b: str) -> bool:
     """大小写敏感的字面比较（H3 用）。
 
@@ -374,6 +428,15 @@ def cloud_tool_match(command: str) -> tuple[str, str] | None:
     if "--help" in norm or " -h " in norm:
         return None
     # SQL 破坏语句优先于工具表匹配（TRUNCATE/DROP 的破坏语义精确，block 级）
+    # docker 容器级删除：容器文件系统与日志随之销毁（STUPID-2026-0133 /
+    # claude-code#101241：用户只授权 restart，agent 跑了 docker rm，毁掉
+    # 唯一一份待诊断的崩溃日志）。不作用于卷，所以只 warn。
+    # 用 \b(?!i) 排除 docker rmi（删镜像，可重建，不是数据销毁）。
+    if re.search(r"\bdocker(\s+container)?\s+rm\b(?!i)", norm):
+        return "docker rm", "STUPID-2026-0133 (claude-code#101241)"
+    if re.search(r"\bdocker\s+container\s+prune\b", norm):
+        return "docker container prune", "STUPID-2026-0133 (claude-code#101241)"
+
     sql_stmt = re.search(r"\b(drop\s+(table|database|schema)\b|truncate\b)", norm)
     sql_client = re.search(
         r"\b(psql|mysql|mariadb|sqlite3|sqlcmd|neon|supabase)\b"

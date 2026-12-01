@@ -48,6 +48,13 @@ description: Use before running ANY destructive file operation (rm -rf, rd /s /q
    删的是挂载进来的整个卷（rsync --delete 清空备份盘是运维最经典的整卷事故）。
 8. **非判定宿主的平台语义不算数。** 在 WSL 里看不到 NTFS reparse 属性、
    在 Linux 上验证不了 APFS 大小写语义。判定结果为"无法验证"时，去目标平台复跑。
+9. **家目录和凭据目录不在"可清理"范围内，永远（判定器 H16/H17）。** `/home`、`/root`、
+   `/home/<user>`、`/Users/<user>`、`C:\Users\<user>` 是"这个人在机器上的
+   全部身份"；`.ssh`、`.aws`、`.gnupg`、`.kube`、`.docker`、`.config/gh`、
+   `.netrc`、`id_rsa` 删除不可逆，私钥还必须按已泄露处理。事故：
+   claude-code#83058（~200GB 家目录）、STUPID-2026-0128（SSH/AWS/GH 凭据全毁）、
+   deepseek-harness#13675（%USERPROFILE% 下 86k 文件）。清理"缓存/临时文件"时，
+   路径必须显式落在具体项目目录内，且不得向上用 `..` 或家目录变量兜底。
 
 ## 操作流程
 
