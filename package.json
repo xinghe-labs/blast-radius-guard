@@ -17,6 +17,7 @@
   "files": [
     "src",
     "scripts",
+    "!scripts/incident_audit.py",
     "hooks",
     "SKILL.md",
     "README.md",
