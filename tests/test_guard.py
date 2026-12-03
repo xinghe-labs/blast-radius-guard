@@ -930,6 +930,11 @@ class PrefilterConsistencyTests(unittest.TestCase):
             "sudo rm -rf /etc",               # H10
             "find . -name '*.tmp' -delete",   # find 合成删除
             "git clean -fdx",                 # git 合成删除
+            "git reset --hard HEAD~5",        # H18
+            "git restore .",                  # H18
+            "git checkout -- .",              # H18
+            "git stash clear",                # H18
+            "git gc --prune=now",             # H18
             "terraform destroy",              # H14
             "docker volume rm pgdata",        # H14
             "kubectl delete namespace prod",  # H14

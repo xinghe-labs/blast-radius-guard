@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-01
+
+Patch release: the rule added in 0.6.1 could not fire. No rule changes.
+
+### Fixed
+
+- **H18 was unreachable through both hooks.** The Claude Code hook
+  (`hooks/pretooluse.py`) and the pi extension (`src/extension.ts`) both
+  pre-filter every command with a quick regex so that ordinary commands never
+  pay for a Python subprocess. That regex listed `git clean|worktree|rm` only,
+  so `git reset --hard`, `git restore .`, `git checkout -- .`,
+  `git stash clear`, `git gc --prune=now` and `git reflog expire` were allowed
+  before H18 was ever consulted — the shipped 0.6.1 judged them correctly but
+  never got the chance to. Same "rule exists but never triggers" bug class as
+  0.5.1, this time in the prefilter rather than in the matcher.
+  Both predicates now carry `reset|restore|checkout|stash|gc|reflog`.
+- The prefilter is a performance gate, not a verdict: `git checkout -b`,
+  `git stash push -m`, `git restore --staged .` now reach the judge and are
+  still allowed. Verified against the hook end to end, not just in unit tests.
+
+### Tests
+
+- `PrefilterConsistencyTests` command list gains the five H18 destructive forms
+  so a future prefilter edit fails the suite instead of silently disabling a
+  rule. 145 tests, unchanged count.
+
 ## [0.6.1] - 2026-12-01
 
 Patch release: one new rule from the fifth incident sweep (2026-12-01, 17 new

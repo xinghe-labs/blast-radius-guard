@@ -45,7 +45,7 @@ RELEVANT_TOOLS = {"Bash", "PowerShell"}
 QUICK_PREDICATE_SRC = (
     r"(?:\b(?:rm|rmdir|del|erase|rd|unlink|shred|trash|remove-item|ri|move-item|"
     r"mv|move|sudo|doas|su)\b)"
-    r"|(?:\bgit\s+(?:clean|worktree|rm)\b)"
+    r"|(?:\bgit\s+(?:clean|worktree|rm|reset|restore|checkout|stash|gc|reflog)\b)"
     r"|(?:\bfind\b[^|;]*?-delete\b)"
     r"|(?:\b(?:docker|terraform|pulumi|kubectl|prisma|alembic|drizzle|railway|"
     r"gcloud|supabase|neon|kiro|psql|mysql|mariadb|sqlite3|sqlcmd|aws)\b)"
