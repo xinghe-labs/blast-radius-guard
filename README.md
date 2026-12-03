@@ -151,7 +151,7 @@ scripts/
     ├── platform.py        # 宿主探测（windows/linux/macos/WSL）、unknown 声明
     ├── cli.py             # command / path CLI，退出码 0/1/2
     └── rules/
-        ├── common.py      # H0/H1/H7/H8/H9/H10 跨平台规则
+        ├── common.py      # H0/H1/H7-H10/H15-H18 跨平台规则
         ├── windows.py     # H2–H6 Windows 专属
         ├── linux.py       # H11/H12 Linux 专属
         └── macos.py       # H13 macOS 专属
@@ -165,6 +165,19 @@ python -m unittest discover tests -v
 
 用例覆盖：tokenize / intent / path→hazard / 真实事故回归（Windows + Linux）/
 防"过度拦截"反例（普通 `rm -rf ./build` 不该 block）。
+
+### 新增一条规则要同时改三处
+
+否则规则存在但从不触发（0.5.1 踩过 H14/H15，0.6.2 又踩过 H18）：
+
+1. `scripts/delete_guard/rules/*.py` 的规则表（code → severity/说明/事故依据）
+2. `scripts/delete_guard/core.py` 的判定分支，把命中 code 填进 hazards
+3. **预筛词表**：`hooks/pretooluse.py` 的 `QUICK_PREDICATE_SRC` 与
+   `src/extension.ts` 的 `QUICK_PREDICATE`（两处必须逐字一致）——
+   命令里没有词表里的动词就不会进判定器
+
+验证方式：`printf '{"tool_name":"Bash","tool_input":{"command":"..."}}' |
+ python3 hooks/pretooluse.py` 端到端跑一遍，不能只看单测。
 
 ## 真机边界（诚实清单）
 
