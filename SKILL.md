@@ -55,6 +55,13 @@ description: Use before running ANY destructive file operation (rm -rf, rd /s /q
    claude-code#83058（~200GB 家目录）、STUPID-2026-0128（SSH/AWS/GH 凭据全毁）、
    deepseek-harness#13675（%USERPROFILE% 下 86k 文件）。清理"缓存/临时文件"时，
    路径必须显式落在具体项目目录内，且不得向上用 `..` 或家目录变量兜底。
+10. **“恢复”动作比事故本身更容易毁掉剩下的东西（判定器 H18）。**
+    `git reset --hard`、`git restore <pathspec>`、`git checkout -- .`、
+    `git stash clear/drop`、`git gc --prune=now`、`git reflog expire --expire=now`
+    都不删路径，只把工作树与 index 写回 —— 未提交改动与未跟踪文件瞬间不可恢复。
+    事故现场还在时先停手：先 `git stash push` 或把目录整体复制一份，再谈清理。
+    claude-code#84829 里 agent 正是一次目录作用域的 `git restore`
+    把另一个 agent 的 rm 事故现场一起还原掉了，而它刚陈述过 bulk-op 教训。
 
 ## 操作流程
 

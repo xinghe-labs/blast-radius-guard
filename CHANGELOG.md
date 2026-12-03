@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
+Patch release: one new rule from the fifth incident sweep (2026-12-01, 17 new
+incidents), plus a latency fix on the hook's synchronous path.
+
+The fifth sweep found the last gap in the judging surface: **git**. H14 covered
+cloud/container/ORM/SQL verbs and 0.3.0 covered `git clean` and
+`git worktree remove`, but `reset --hard`, `restore`, `checkout --`,
+`stash clear`, `gc --prune=now` and `reflog expire` were all allowed. They do
+not delete paths, so any rule centred on "is a path being removed" cannot see
+them — and they are exactly what gets run *after* an incident, destroying
+whatever was left.
+
+### Added
+
+- **H18_GIT_DESTRUCTIVE (warn).** Git restore/reset verbs that write the
+  working tree back from the index, discarding uncommitted and untracked work
+  irreversibly: `git reset --hard|--merge|--keep`, `git restore <pathspec>`
+  (including `--source`/`-s` and `--worktree`/`-W`), `git checkout -- <path>`,
+  `git checkout .`, `git checkout -f`, `git stash clear|drop`,
+  `git gc --prune=now`, `git reflog expire --expire=now`. Evidence:
+  claude-code#84829 (an agent cleaning up another agent's `rm` incident ran a
+  directory-scoped `git restore` and restored away the uncommitted work still
+  in the tree, right after stating the bulk-op lesson) and the recovery-first
+  incident guide (gist yurukusa: #64615 `/rewind`, #46444 worktree losing ~10
+  days of uncommitted work).
+- Safe forms stay allowed: `git reset --soft`, `git reset HEAD`,
+  `git restore --staged` / `-S` (index only, reversible), `git checkout -b`,
+  `git checkout <branch>`, `git stash push|list|pop`, `git gc` (no `--prune`).
+  `-S`/`-s` are compared case-sensitively because git gives them opposite
+  meanings, so the matcher normalises whitespace only.
+
+### Fixed
+
+- **Blast-radius walk could stall the hook for 6-19 seconds.**
+  `walk_blast_radius` walked the resolved target tree with no time limit; on
+  WSL/9p a single `stat` costs milliseconds, so `rm -rf ../..` took 9s and
+  `rm -rf ../../../` did not return within 60s. The radius is advisory only
+  (it never changes the verdict), so the walk now has a 150ms budget and marks
+  the result truncated when it expires. Same verdicts, 0.29s instead of 19s.
+
+### Tests
+
+- 140 → 145 tests. New `GitDestructiveTests` (19 destructive forms, 13 safe
+  forms, read-only probes) and `BlastRadiusBudgetTests` (a zero budget
+  truncates; truncation does not change the verdict).
+
 ## [0.6.0] - 2026-12-01
 
 Minor release: two new block-level rules from the fourth incident sweep, plus

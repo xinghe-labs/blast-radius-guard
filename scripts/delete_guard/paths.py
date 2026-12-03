@@ -466,6 +466,102 @@ def cloud_tool_match(command: str) -> tuple[str, str] | None:
     return None
 
 
+# git 的还原/重置类动词：不删路径，只把工作树与 index 写回。
+# 它们不在任何"删除"词表里，却是事故后二次毁灭的主力动作
+# （INCIDENTS.md 候选 32/33：claude-code#84829 用 git restore 把另一个
+# agent 的 rm 事故现场一起还原掉）。
+_GIT_SEG_SPLIT = re.compile(r"&&|\|\||;|\n|\|")
+_GIT_GLOBAL_FLAGS_WITH_ARG = {"-c", "-C", "--git-dir", "--work-tree", "--namespace"}
+
+
+def _git_segments(norm: str) -> list[list[str]]:
+    """把命令拆成 shell 段，返回每段里 git 之后的子命令 token 列表。"""
+    out: list[list[str]] = []
+    for seg in _GIT_SEG_SPLIT.split(norm):
+        toks = seg.split()
+        for i, tok in enumerate(toks):
+            base = tok.replace("\\", "/").rsplit("/", 1)[-1]
+            if base in {"git", "git.exe"}:
+                out.append(toks[i + 1 :])
+                break
+    return out
+
+
+def _git_sub_destructive(rest: list[str]) -> tuple[str, str] | None:
+    """单个 git 段的破坏性判定；rest 为 git 之后的 token（保留大小写）。"""
+    idx = 0
+    # 跳过 -C <path> / -c key=value 这类带参数的全局选项
+    while idx < len(rest) and rest[idx] in _GIT_GLOBAL_FLAGS_WITH_ARG:
+        idx += 2
+    while idx < len(rest) and rest[idx].startswith("-"):
+        idx += 1
+    if idx >= len(rest):
+        return None
+    sub = rest[idx].lower()
+    args = rest[idx + 1 :]
+
+    if sub == "reset":
+        mode = next((a for a in args if a in {"--hard", "--merge", "--keep"}), None)
+        if mode:
+            return "git reset " + mode, "claude-code#84829, gist yurukusa 恢复指南"
+        return None
+
+    if sub == "restore":
+        # -S/--staged 单独出现只动 index（可反悔）；-s/--source 与
+        # -W/--worktree 都会把工作树写回，是真正的销毁形态。
+        # 注意大小写：git 的 -S 与 -s 语义相反，判定前不能统一小写。
+        staged = any(a in {"--staged", "-S"} for a in args)
+        worktree = any(a in {"--worktree", "-W"} for a in args)
+        source = any(
+            a == "--source" or a.startswith("--source=") or a == "-s" for a in args
+        )
+        if not args or (staged and not worktree and not source):
+            return None
+        return "git restore <pathspec>", "claude-code#84829"
+
+    if sub == "checkout":
+        # checkout -- <path> / checkout . / checkout -f：把工作树写回 index
+        if "--" in args:
+            return "git checkout -- <pathspec>", "claude-code#84829"
+        if any(a in {"-f", "--force"} for a in args):
+            return "git checkout -f", "claude-code#84829"
+        # 无分支名、只给路径（. 或 ./ 或 :/）：git 视为还原工作树
+        pathspecs = [a for a in args if not a.startswith("-")]
+        if pathspecs and all(p in {".", "./", ":/", ".."} for p in pathspecs):
+            return "git checkout " + pathspecs[0], "claude-code#84829"
+        return None
+
+    if sub == "stash" and args and args[0].lower() in {"clear", "drop"}:
+        return "git stash " + args[0].lower(), "claude-code#84829, gist yurukusa 恢复指南"
+
+    if sub == "gc" and any(a == "--prune=now" or a == "--prune" for a in args):
+        # --prune=now 把不可达对象立即清掉，reflog 兜底路径失效
+        return "git gc --prune=now", "gist yurukusa 恢复指南"
+
+    if sub == "reflog" and args and args[0].lower() == "expire" and any(
+        a in {"--expire=now", "--expire-unreachable=now"} for a in args
+    ):
+        return "git reflog expire --expire=now", "gist yurukusa 恢复指南"
+
+    return None
+
+
+def git_destructive_match(command: str) -> tuple[str, str] | None:
+    """H18：git 还原/重置类破坏性动词。返回 (命中形态, 事故依据) 或 None。"""
+    # 保留大小写：git 的 -S（--staged）与 -s（--source）语义相反
+    norm = _norm_cmd_preserve_case(command)
+    # 只读勘察命令里的命中词只是被搜索的文本（`git log --grep="reset --hard"`）
+    if _readonly_head(norm):
+        return None
+    if "--help" in norm or " -h " in norm:
+        return None
+    for rest in _git_segments(norm):
+        hit = _git_sub_destructive(rest)
+        if hit:
+            return hit
+    return None
+
+
 def glob_base_dir(path: str) -> str | None:
     """返回 glob 目标的「可确定前缀」目录：从最右段开始剥掉通配符所在段。
 

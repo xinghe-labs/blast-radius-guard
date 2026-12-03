@@ -138,6 +138,7 @@ python scripts/guard.py command "rm -rf /mnt/d/data" --json
 | H15 | 覆盖型销毁（通配 mv/cp 落入已存在目录、`>` 重定向清空非空文件） | 全平台 | warn |
 | H16 | 目标是家目录根（`/home`、`/root`、`/home/<u>`、`/Users/<u>`、`C:\Users\<u>`） | 全平台 | block |
 | H17 | 目标是凭据/密钥目录或文件（`.ssh` `.aws` `.gnupg` `.kube` `.docker` `.config/gh`、`id_rsa`、`.netrc`…） | 全平台 | block |
+| H18 | git 还原/重置类动词（`reset --hard`、`restore <pathspec>`、`checkout --`、`stash clear/drop`、`gc --prune=now`、`reflog expire --expire=now`） | 全平台 | warn |
 
 ## 代码结构（0.2 起拆包；0.3 起 find/git 意图在 core.py 内原生解析）
 
@@ -170,7 +171,7 @@ python -m unittest discover tests -v
 以下项已由 CI 的 `ubuntu-latest` / `windows-latest` / `macos-latest` runner
 或真机 E2E 覆盖：
 
-- [x] 单元测试（140 个，含 H3/H4/H11-H15/find/git 断言、中文社区与第四轮事故回归、预筛一致性比对、过度拦截反例）在
+- [x] 单元测试（145 个，含 H3/H4/H11-H18/find/git 断言、中文社区与第四/五轮事故回归、预筛一致性比对、过度拦截反例）在
   ubuntu + windows + macos 三个 runner 上跑
 - [x] macOS 真机回归（H3 APFS 大小写、H13 家目录特殊目录）——由
   `macos-latest` runner 真机执行，不再是仅静态判定

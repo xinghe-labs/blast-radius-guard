@@ -75,4 +75,18 @@ RULES_COMMON: dict[str, tuple[str, str, str]] = {
         "STUPID-2026-0128 (SSH/AWS/GH credentials destroyed), "
         "deepseek-harness#13675 (~/.ssh wiped)",
     ),
+    # H18：git 还原/重置类动词 —— 不删路径，只把工作树与 index 写回，
+    # 未提交改动与未跟踪文件瞬间不可恢复。任何以"是否删除路径"为中心的
+    # 规则都看不见它，而它正是事故后二次毁灭的主力动作。事故链见
+    # INCIDENTS.md 候选 32/33（claude-code#84829 用目录作用域的 git restore
+    # 把另一个 agent 的 rm 事故现场一起还原掉）。
+    "H18_GIT_DESTRUCTIVE": (
+        "warn",
+        "git 还原/重置类动词（reset --hard、restore <pathspec>、"
+        "checkout --、stash clear/drop、gc --prune=now）不删路径，只把"
+        "工作树与 index 写回 —— 未提交改动与未跟踪文件不可恢复，"
+        "且常被当作事故后的「恢复动作」执行",
+        "claude-code#84829 (git restore wiped uncommitted work), "
+        "gist yurukusa 恢复指南 (#64615 /rewind, #46444 worktree)",
+    ),
 }

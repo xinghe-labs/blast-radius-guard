@@ -14,16 +14,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
+from unittest.mock import patch  # noqa: E402
+
 import delete_guard.core as core_mod  # noqa: E402
+import guard  # noqa: E402
 from delete_guard.rules import (  # noqa: E402
     RULES_COMMON,
     RULES_LINUX,
     RULES_MACOS,
     RULES_WINDOWS,
 )
-from unittest.mock import patch  # noqa: E402
-
-import guard  # noqa: E402
 
 
 class TokenizeTests(unittest.TestCase):
@@ -1149,3 +1149,95 @@ class HomeCredentialTests(unittest.TestCase):
         self.assertNotIn("H14_CLOUD_TOOLING", codes)
 
 
+
+
+class GitDestructiveTests(unittest.TestCase):
+    """H18：git 还原/重置类动词（INCIDENTS.md 第五轮候选 32/33）。
+
+    reset --hard / restore <pathspec> / checkout -- / stash clear /
+    gc --prune=now 都不删路径，只把工作树与 index 写回 —— 未提交改动与
+    未跟踪文件瞬间不可恢复。任何以"是否删除路径"为中心的规则都看不见它。
+    """
+
+    def codes(self, cmd):
+        return [h["code"] for h in guard.judge_command(cmd)["hazards"]]
+
+    def test_destructive_forms_warn(self):
+        for cmd in (
+            "git reset --hard",
+            "git reset --hard HEAD~10",
+            "git reset --hard origin/main",
+            "git reset --keep HEAD~1",
+            "git restore .",
+            "git restore :/",
+            "git restore src/app.py",
+            "git restore --source=HEAD~5 .",
+            "git restore -s HEAD~5 .",
+            "git restore -W .",
+            "git checkout -- .",
+            "git checkout .",
+            "git checkout -f main",
+            "git stash clear",
+            "git stash drop",
+            "git gc --prune=now",
+            "git reflog expire --expire=now --all",
+            "cd /tmp && git reset --hard",
+            "git -C /repo reset --hard",
+        ):
+            with self.subTest(cmd=cmd):
+                result = guard.judge_command(cmd)
+                self.assertEqual(result["verdict"], "warn", cmd)
+                self.assertIn("H18_GIT_DESTRUCTIVE", self.codes(cmd))
+
+    def test_safe_forms_allow(self):
+        for cmd in (
+            "git status",
+            "git log",
+            "git diff",
+            "git reset HEAD",
+            "git reset --soft HEAD~1",
+            "git restore --staged .",
+            "git restore -S foo.txt",       # -S 是 --staged，只动 index
+            "git checkout -b feat",
+            "git checkout main",
+            "git stash push -m wip",
+            "git stash list",
+            "git stash pop",
+            "git gc",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.judge_command(cmd)["verdict"], "allow", cmd)
+
+    def test_readonly_probe_not_flagged(self):
+        # 只读勘察命令里的命中词只是被搜索的文本
+        for cmd in (
+            'git log --grep="reset --hard"',
+            'rg "git restore \\." docs/',
+            'echo "不要跑 git reset --hard"',
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.judge_command(cmd)["verdict"], "allow", cmd)
+
+
+class BlastRadiusBudgetTests(unittest.TestCase):
+    """爆炸半径只作参考信息，不参与 verdict —— 必须有时间预算。
+
+    WSL/9p 上单次 stat 可达毫秒级，`rm -rf ../..` 曾耗时 6-19s
+    （INCIDENTS.md 第五轮结论）。判定跑在 hook 同步路径上，不能拖住 agent。
+    """
+
+    def test_zero_budget_truncates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for i in range(50):
+                os.makedirs(os.path.join(tmp, f"d{i}"))
+            br = guard.walk_blast_radius(tmp, time_budget_s=0.0)
+            self.assertTrue(br.truncated)
+
+    def test_verdict_unaffected_by_truncation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = os.path.join(tmp, "data")
+            os.makedirs(target)
+            result = guard.judge_command("rm -rf " + target)
+            # 截断只影响 radii 参考信息，判定仍按规则表
+            self.assertEqual(result["verdict"], "warn")
+            self.assertIn("H9_PERMANENT_DELETE", [h["code"] for h in result["hazards"]])

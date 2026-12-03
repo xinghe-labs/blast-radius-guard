@@ -10,6 +10,7 @@ from __future__ import annotations
 import ntpath
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
 from .paths import (
@@ -28,6 +29,7 @@ from .paths import (
     SHELL_LAUNCHERS,
     analysis_path,
     cloud_tool_match,
+    git_destructive_match,
     glob_base_dir,
     has_cjk,
     home_destruction,
@@ -501,7 +503,9 @@ def case_collision(path: str, windows_layout: bool | None = None) -> str | None:
     return None
 
 
-def walk_blast_radius(path: str, max_entries: int = 20000) -> BlastRadius:
+def walk_blast_radius(
+    path: str, max_entries: int = 20000, time_budget_s: float = 0.15
+) -> BlastRadius:
     br = BlastRadius(target=path)
     if not os.path.exists(path):
         br.note = "目标不存在（若命令仍会执行，说明路径在别处被改写过）"
@@ -519,7 +523,15 @@ def walk_blast_radius(path: str, max_entries: int = 20000) -> BlastRadius:
 
     stack = [path]
     seen = 0
+    # 时间预算：爆炸半径只作参考信息、不参与 verdict 分级，而判定跑在 hook
+    # 的同步路径上。WSL/9p 这类慢文件系统上单次 stat 可达毫秒级，
+    # `rm -rf ../..` 曾耗时 6-19s（INCIDENTS.md 第五轮结论）。超预算即截断，
+    # 宁可报“统计已截断”也不能拖住 agent。
+    deadline = time.monotonic() + time_budget_s
     while stack:
+        if time.monotonic() > deadline:
+            br.truncated = True
+            break
         cur = stack.pop()
         try:
             with os.scandir(cur) as it:
@@ -748,6 +760,15 @@ def judge_command(
             hazards[-1].severity = "block"
         # 事故依据进 evidence（动态命中形态专属依据与规则表依据合并）
         hazards[-1].evidence = f"{evidence}"
+
+    # H18 git 还原/重置类动词（命令级判定）：reset --hard / restore <pathspec>
+    # / checkout -- / stash clear / gc --prune=now —— 不删路径，只把工作树
+    # 写回 index，未提交改动与未跟踪文件瞬间不可恢复。
+    git_hit = git_destructive_match(command)
+    if git_hit:
+        shape, evidence = git_hit
+        add("H18_GIT_DESTRUCTIVE", repr(shape) + " 把工作树写回 index，未提交改动不可恢复")
+        hazards[-1].evidence = evidence
 
     # 无目标的合成破坏性动词（git clean -f 默认当前目录）：H9 在循环外补发
     if (

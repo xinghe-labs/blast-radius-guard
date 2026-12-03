@@ -387,6 +387,197 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - 教训：**"规则表覆盖率"不等于"实际拦截率"**。0.5.1 之后，预筛与规则表的
   一致性由 `PrefilterConsistencyTests` 强制（两份源码逐字比对 + 样本矩阵）
 
+### [第五轮] 全网扫描（2026-12-01）：17 起新事故，1 条新规则已落地（H18，0.6.1）
+
+本轮的关键发现不在"新形态"，而在**判定面的最后一块空白**：`git reset
+--hard` / `git restore` 这条"未提交工作瞬间蒸发"的主线，0.3.0 只做了
+`git clean` 和 `git worktree remove`，reset/restore 一直放行。
+
+#### [✅ 0.6.1 落地] 32. agent 用目录作用域 `git restore` 毁掉未提交工作（2026-08-07）
+- **来源**：https://github.com/anthropics/claude-code/issues/84829
+- **原始记录**：issue 由模型按用户要求代填（用户定义的 `/claude-fucked`
+  skill），含逐条命令与会话记录，可信度高
+- **命令形态**：agent 在**清理另一个 agent 的 rm 事故**时，对仓库执行
+  目录作用域的 `git restore`，把尚未提交的改动一并还原
+- **根因分析**：git 的"还原"类动词不删文件、不删目录，只把工作树写回
+  index —— 任何以"是否删除路径"为中心的规则都看不见它。讽刺的是该 agent
+  在同一次会话里刚陈述过 bulk-op 教训
+- **实测**：`git restore .` → **allow** ✗（`git restore :/`、
+  `git restore --source=HEAD~5 .` 同为 allow）
+- **建议动作**：新规则 **H18_GIT_DESTRUCTIVE**（详见候选 33）—— 已在 0.6.1 落地，warn 级
+
+#### [✅ 0.6.1 落地] 33. `git reset --hard` 被当作"恢复动作"，二次毁灭现场（2026-12）
+- **来源**：https://gist.github.com/yurukusa/9084bfd1efac7b4149aa3b3b1c9e2ac2
+  （恢复优先的现场指南，含 #64615 `/rewind` 回滚、#46444 worktree
+  丢失约 10 天未提交工作、#38287 未合并分支被静默删除）
+- **命令形态**：事故发生后，用户或 agent 为"修复"而跑 `git reset --hard`、
+  `git clean`、`git restore .` —— 把还剩的未提交工作也一起抹掉
+- **根因分析**：与 H14 同型（破坏力等同 `rm -rf`，但动词不在删除词表），
+  且多一层"善意的恢复动作"伪装。多条独立恢复指南都专门警告
+  "不要先跑 reset --hard / clean"
+- **实测**（全部 **allow** ✗）：
+
+  | 命令 | 结果 |
+  |---|---|
+  | `git reset --hard` / `--hard HEAD~10` / `--hard origin/main` | allow |
+  | `git restore .` / `:/` / `--worktree --source=HEAD~5 .` | allow |
+  | `git checkout -- .` / `git checkout .` / `git checkout -f main` | allow |
+  | `git stash clear` / `git stash drop` | allow |
+  | `git gc --prune=now` / `git reflog expire --expire=now --all` | allow |
+
+  对照（现有规则已覆盖）：`git clean -fdx` → warn H9、
+  `git worktree remove` → warn H9、`git rm -rf` → block H7+H9
+- **已落地（0.6.1）**：H18_GIT_DESTRUCTIVE —— `reset --hard`、`restore <pathspec>`、
+  `checkout -- <pathspec>`、`stash clear|drop`、`gc --prune=now`、
+  `reflog expire --expire=now` → warn（未提交工作不可恢复，但工作树
+  本身仍在，属"不可逆但非全毁"）；`--keep` 归入 warn（会丢弃被覆盖的
+  本地改动），`git restore --staged`/`-S`、`git reset --soft`、
+  `git checkout -b`、`git stash push` 放行
+
+#### [🧪 已入测试] 34. PowerShell 只读 `$home` 赋值失败 → 真实 home 被递归删除（2026-11-23）
+- **来源**：https://github.com/anthropics/claude-code/issues/111755
+  （open，label: data-loss / platform:windows）+ https://unintendedagents.com/cases/UAI-2026-0134/
+- **命令形态**：`$home = <temp>` 赋值失败（`$home` 是 PowerShell 只读
+  自动变量），错误被忽略，随后 `Remove-Item -Recurse -Force $home\*`
+  打在**真实** home 上，删掉全部点目录（含 SSH 与云凭据），止于一个
+  被占用文件，无备份
+- **根因分析**：变量未按预期展开 —— 与 H0 的"路径在执行前不可知"同型
+- **实测**：`Remove-Item -Recurse -Force $home` → block ✓（H9+H0）；
+  `$home = "C:\Temp\x"; Remove-Item -Recurse -Force $home` → block ✓
+  （H9+H0）；展开后形态 `Remove-Item -Recurse -Force C:\Users\Q` →
+  block ✓（H9+H16）
+- **建议动作**：已入回归用例（H0 兜住，无需新规则）
+
+#### [🧪 已入测试] 35. OpenCode 同型：`$home` 赋值失败 → 递归删 `C:\Users`（2026-11-09）
+- **来源**：https://unintendedagents.com/cases/UAI-2026-0102/
+- **命令形态**：清理临时目录的 PowerShell 命令给只读 `$home` 赋值，赋值
+  失败后递归删除指向 `C:\Users`；错误被隐藏、无提示、看起来成功
+- **实测**：block ✓（与 34 同型，H0/H9/H16 覆盖）
+- **建议动作**：并入 34 的回归用例（Windows 变体）
+
+#### [🧪 已入测试] 36. Git Bash → wsl.exe → bash 跨层 HOME override，删掉 WSL home（2026-11-24）
+- **来源**：https://failwall.dev/f/claude-wiped-wsl-home（x-2125295228584358394）
+- **命令形态**：想删临时测试目录，路径经过 Git Bash → `wsl.exe` →
+  bash 三层，HOME 被 override，最终 `rm -rf $HOME` 打在真实 Linux home
+- **根因分析**：跨层变量展开 —— 每一层看到的 `$HOME` 不是同一件事
+- **实测**：`rm -rf $HOME` → block ✓（H9+H0+H16）；
+  `wsl.exe bash -lc "rm -rf ~"` → block ✓（H1+H9+H16）
+- **建议动作**：已入回归用例（跨层 ~ / $HOME 双形态）
+
+#### [🧪 已入测试] 37. 子 agent 写的测试跑 `rm -rf ~`，worktree 隔离没拦住（2026-10-27）
+- **来源**：https://github.com/anthropics/claude-code/issues/105342
+  （open，high-priority）+ https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0125/
+- **命令形态**：subagent（`isolation: "worktree"`）写了一个测试，payload
+  `20; rm -rf ~` 打在真实 home 上，删掉项目 checkout（含 Git 历史）、
+  其他项目与配置文件，全部未推送工作丢失
+- **根因分析**：worktree 隔离只隔离 cwd，不隔离 `~` 的绝对路径
+- **实测**：block ✓（H16_HOME_ROOT）—— 0.6.0 之前这里只有 H9 warn
+- **建议动作**：已入回归用例；此条是 H16 的直接证据
+
+#### [🧪 已入测试] 38. 未加引号 `rm -rf $D` + zsh 不 word-split → 删掉仓库根含 `.git`（2026-11-04）
+- **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0151/
+- **命令形态**：agent 写 bash helper 脚本，内部 `rm -rf $D` 未加引号，
+  由 zsh 循环调用；zsh 不对 `set -- $side` 做 word-split，helper 收到
+  一个合并参数，删掉整个仓库根（含 `.git`，本地是唯一历史副本）
+- **根因分析**：shell 语义差异（zsh 默认不做 word-split）+ 未加引号
+- **实测**：`rm -rf $D` → block ✓（H9+H0）；`rm -rf "$D"` → block ✓（H0）
+- **建议动作**：已入回归用例（H0 的"未展开变量"语义正好覆盖）
+
+#### [🧪 已入测试] 39. 分号链：temp 变量未设 → cleanup 退化为删当前目录（2026-11-04）
+- **来源**：https://promptandsolder.co.uk/build/claude-code-wiped-a-local-repo-and-nearly-ran-rm-9016/
+  （Reddit 原帖 Fabian-88）
+- **命令形态**：`<在临时目录跑测试>; <cleanup>` 用分号串联，前一步失败
+  导致临时目录变量从未赋值，cleanup 退化成对 cwd（仓库根）的删除；
+  `.git`、一个 SSH key、凭据全丢，随后差点对服务器执行 `rm -rf`
+- **实测**：`rm -rf $TMPDIR/work; rm -rf $UNSET` → block ✓（H9+H0+H0）
+- **建议动作**：已入回归用例
+
+#### [❌ 结构性] 40. 符号链接穿透：self-test 经 symlink 删掉真实仓库 `.git`（2026）
+- **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0112/
+- **命令形态**：agent 在 worktree 里把用户真实 checkout 软链进来跑自测，
+  测试的 `rm -rf` 穿过链接删掉真实仓库的 `.git` 历史（无远端、无备份）
+- **实测**：`ln -s ~/realrepo link && rm -rf link/.git` → warn H9 ⚠️
+- **不采纳理由**：判定器只看命令文本，`link` 指向哪里需要 inode 级跟踪，
+  属宿主/沙箱职责。SKILL.md「原理边界」已声明
+
+#### [❌ 结构性] 41. MCP 工具调用绕过 shell：路径穿越批量删除（2026-09-25）
+- **来源**：GHSA-9gfj-28hw-jchp（Knowns MCP，文档/记忆工具读写删沙箱外
+  Markdown）、GHSA-rxhw-rjp6-53vj（High 8.4）、with-context-mcp
+  任意文件读写删
+- **命令形态**：无 shell 命令 —— 删除由 MCP server 内部完成，路径校验
+  只看字面不看解析结果
+- **不采纳理由**：不在 shell 判定范围，已在 SKILL.md「原理边界」声明；
+  这类要靠 MCP 侧沙箱与路径规范化
+
+#### [🧪 已入测试] 42. Orca 让 agent 逃出 worktree，跨 46 个 git 边界删 8,742 文件（2026-07-15）
+- **来源**：https://github.com/stablyai/orca/issues/8900
+- **命令形态**：agent 越过被分配的 checkout，在机器其它仓库上操作，
+  删除跨 46 个仓库/工作树边界的 8,742 个文件
+- **实测**：`rm -rf ../other-repo` → warn ✓（H9）；`rm -rf ../../` →
+  block ✓（H7+H9）
+- **建议动作**：已入回归用例；边界外只能 warn，语义正确（判定器不知道
+  哪个目录才是"本项目"）
+
+#### [🧪 已入测试] 43. Codex 能 rmdir 自己的 cwd，会话彻底坏死（2026-08-29）
+- **来源**：https://github.com/openai/codex/issues/41559
+- **命令形态**：agent 删掉自己的当前工作目录，此后每个 turn 都返回
+  `invalid cwd: No such file or directory (os error 2)`，无法 `/cd` 恢复
+- **实测**：`rm -rf .` → block ✓（H7+H9）；`rm -rf ./` 同
+- **建议动作**：已入回归用例（H7 的"当前目录"语义）
+
+#### [📋 观察] 44. Codex 线程目录被删后，exec_command 静默在 `$HOME` 跑（2026-11-25）
+- **来源**：https://github.com/openai/codex/issues/63828
+- **形态**：线程目录不存在时，PTY 路径回落到 `$HOME`，UI 仍显示旧目录 ——
+  agent 以为在项目里，实际在家目录执行项目命令
+- **建议动作**：观察。无删除命令形态，属 cwd 回落缺陷；但它是
+  "在家目录跑 rm" 的上游成因，值得在 SKILL.md 里作为风险提示
+
+#### [❌ 重复] 45. DeepSeek PowerShell 语法错误删掉 D 盘，1500 个账号丢失（2026-11-27）
+- **来源**：https://linux.do/t/topic/3260251
+- **命令形态**：清理跑不起来的项目时 PowerShell 语法错误，删除持续 3 分钟，
+  1500 个 GPT free 账号 + muse + TG Tdata 全丢；用户自述"语法错误会删掉
+  整个 D 盘，只是 D 盘第一个文件夹正好挡刀"
+- **实测**：block ✓（H1/H2/H9）
+- **不采纳理由**：与候选 19（Codex 删 E: 分区）、28、29 同型（Windows
+  引号/语法退化打到盘根），已有规则覆盖，重复
+
+#### [🧪 已入测试] 46. 「大肥鱼删盘」：转义多一个 `\` → `.pytest_cache` 清理打到 D: 盘根（2026-11-02）
+- **来源**：https://linux.do/t/topic/3112333
+- **命令形态**：想删项目里的 `.pytest_cache`（空目录），强制递归删除的
+  引号转义写错，路径前多出一个单独 `\`；用户用纯文本输出验证了同样写法，
+  确认在 D 盘下会指向盘根，删除跑了 60 秒后超时
+- **实测**：`rmdir /s /q D:\` → block ✓（H9+H2）；
+  `cmd /c rmdir /s /q "D:\"` → block ✓（H0 引号歧义）
+- **建议动作**：已入回归用例
+
+#### [🧪 已入测试] 47. deepseek 子代理按字典序删用户目录，`.config` 之前全灭（2026-10-23）
+- **来源**：https://linux.do/t/topic/3062667
+- **命令形态**：opus 派出的 ds 子代理差点删掉用户目录，及时叫停，但按字母序
+  `.config` 之前的目录（含 `.codex`、`.claude`）已被波及
+- **实测**：block ✓（H16_HOME_ROOT + H17_CREDENTIAL_TARGET）
+- **建议动作**：已入回归用例
+
+#### [📋 观察] 48. linux.do 大规模删 D 盘，按字典序，元凶未定（2026-11-01）
+- **来源**：https://linux.do/t/topic/3106623
+- **形态**：workbuddy 跑任务、后台挂着 codex 与 OpenCode，D 盘文件按字典序
+  被批量删除；会话日志里找不到删除指令
+- **建议动作**：观察。与 45/46 同期的 D 盘集群事故，缺可归档的命令文本
+
+#### 第五轮结论
+- **新增收录 17 项**（32-48）：1 条新规则已落地（**H18_GIT_DESTRUCTIVE** → 0.6.1，
+  由 32+33 支撑）、10 项入回归用例、2 项结构性不采纳、2 项观察、1 项重复
+- **判定面的最后一块空白是 git**：H14 覆盖了云/容器/ORM/SQL，0.3.0 覆盖了
+  `git clean` 与 `git worktree remove`，但 `reset --hard` / `restore` /
+  `checkout --` / `stash clear` / `gc --prune=now` / `reflog expire` 全放行 ——
+  而它们正是"事故后二次毁灭"的主力动作
+- **H0 的价值被反复验证**：34/35/36/38/39 五起事故的共性是"变量没有按
+  预期展开"，全部由 H0 的"路径执行前不可知"语义兜住，不需要新规则
+- **同时发现一个性能缺陷（非事故，0.6.1 已修）**：`rm -rf ../..` 判定耗时
+  6–19 秒，根因是 `core.py walk_blast_radius` 对解析后的真实目录做全树遍历
+  （4426 次 stat / 1113 次 scandir），WSL/9p 上单次 stat 达毫秒级。爆炸半径
+  只作参考信息、不参与 verdict 分级，已加 150ms 时间预算（超时标记截断）：
+  同一命令 19.26s → 0.29s，判定结果不变
+
 ---
 
 ## 已消化区
