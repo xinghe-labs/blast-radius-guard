@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-02
+
+Patch release: the incident ledger is now machine-checked. No rule changes.
+
+四个「台账局限性」（同一事故被多家转载而重复计数、不少事故没有命令文本、
+中文论坛帖会删会改导致链接失效、台账是二手汇总不能当独立取证）从口头声明
+变成了四条可执行检查。这不改判定逻辑，只让台账本身可被验证。
+
+### Added
+
+- **`scripts/incident_audit.py`** —— 事故台账自检器，把四个局限性变成四条检查：
+  字段齐全（日期/来源/命令形态/来源分层/归档快照）、来源可追溯（每条至少
+  一个 http 链接，`--links` 探测 404/410）、可独立取证的来源分层
+  （一手/二手/一手+二手；`--archive` 查 Wayback 快照）、重复计数
+  （同编号、同 URL、同命令文本）。`--suggest` 会给缺字段的条目打印可直接
+  粘贴的补全行。
+- **`tests/test_incident_audit.py`** —— 13 个用例守住自检器本身：缩进子条目
+  的链接要收集到（曾经漏收，导致 8 条有链接的条目被误报「无链接」）、
+  非编号小节不算事故、模板代码块不算条目、真实台账必须 0 error。
+- **CI 新增 `incidents` job**，台账退化会在 PR 上直接失败。
+
+### Changed
+
+- **`INCIDENTS.md` 48 条条目全部补齐两个字段**：`来源分层`（一手/二手/
+  一手+二手）与 `归档快照`（Wayback 快照 URL）。其中 45 条已存档，
+  5 条 `linux.do` 因反爬（Cloudflare 403）无法存档，已在字段里写明原因
+  而不是留空。
+- 8 条原本只有「claude-code#14944」这类散文式引用、没有可点击链接的条目，
+  补上了逐一验证过的原始 URL（GitHub issue / V2EX / GHSA）。
+
+### Fixed
+
+- `INCIDENTS.md` 里两个无法验证的来源被标注而不是继续引用：
+  GHSA-rxhw-rjp6-53vj 在 GitHub Advisory 上是 404（疑似编号笔误），
+  entry 7 的 `docker compose down -v` 出处（deedglass.com）只核到站内
+  另一篇 kubectl 文章，具体篇目 URL 标为待核，不再计入已核链。
+
 ## [0.6.2] - 2026-12-01
 
 Patch release: the rule added in 0.6.1 could not fire. No rule changes.

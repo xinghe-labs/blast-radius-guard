@@ -140,6 +140,32 @@ python scripts/guard.py command "rm -rf /mnt/d/data" --json
 | H17 | 目标是凭据/密钥目录或文件（`.ssh` `.aws` `.gnupg` `.kube` `.docker` `.config/gh`、`id_rsa`、`.netrc`…） | 全平台 | block |
 | H18 | git 还原/重置类动词（`reset --hard`、`restore <pathspec>`、`checkout --`、`stash clear/drop`、`gc --prune=now`、`reflog expire --expire=now`） | 全平台 | warn |
 
+## 事故台账怎么保证不是都市传说
+
+`INCIDENTS.md` 是本项目所有规则的出处。台账最容易烂掉的方式不是写错，而是
+慢慢变成二手转述：同一事故被多家转载算成三起、链接在论坛删帖后失效、
+"某 agent 又删库了"找不到命令文本。所以台账自带检查器：
+
+```bash
+python scripts/incident_audit.py              # 离线：字段齐全 / 重复计数 / 规则码存在
+python scripts/incident_audit.py --links      # 联网：探测 404/410 断链
+python scripts/incident_audit.py --archive    # 联网：查 Wayback 快照
+python scripts/incident_audit.py --suggest    # 给缺字段的条目打印可直接粘贴的补全行
+```
+
+四条检查对应四个局限性：
+
+| 局限性 | 检查 |
+| --- | --- |
+| 同一事故多家转载 → 重复计数 | 同编号 / 同 URL / 同命令文本三处去重 |
+| 不少事故没有命令文本 | `命令形态` 必须写，确无文本也要显式写"未提供" |
+| 中文论坛帖会删会改 → 断链 | `归档快照` 必填；`--links` / `--archive` 探测 |
+| 台账是二手汇总，不能当独立取证 | `来源分层` 区分一手（当事人 issue/帖子）与二手（媒体/汇总站） |
+
+当前 48 条条目：45 条有 Wayback 快照，5 条 `linux.do` 因反爬（Cloudflare 403）
+无法存档，字段里写明原因而不是留空。CI 的 `incidents` job 会在台账退化时
+让 PR 失败。
+
 ## 代码结构（0.2 起拆包；0.3 起 find/git 意图在 core.py 内原生解析）
 
 ```

@@ -31,6 +31,8 @@
 
 #### [🧪 部分入测试] 13. Windows junction + os.walk 穿透：48,218 文件 / 103 秒（2026-09）
 - **来源**：https://www.reddit.com/r/ClaudeAI/comments/1wl5cgo/ + https://cybersecuritynews.com/claude-code-agent-file-deletion/
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203113517/https://www.reddit.com/r/ClaudeAI/comments/1wl5cgo/
 - **原始记录**：Reddit r/ClaudeAI 1wl5cgo + cybersecuritynews.com 报道（有
   verifier 报告，非独立取证）
 - **命令形态**：`python cleanup.py <mirror>` —— agent 生成的清理脚本内部
@@ -49,6 +51,8 @@
 
 #### [✅ 已入规则 H15] 14. Gemini CLI move 级联覆盖（2025-07，Agent Incident Ledger）
 - **来源**：https://www.manifold.security/incidents (Gemini CLI 2.5-pro, 2025-07-21)
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261031003356/https://www.manifold.security/incidents
 - **原始记录**：manifold.security incident ledger（Gemini CLI 2.5-pro）
 - **命令形态**：`mv source/* dest/` —— mkdir 失败后 agent 继续当作成功，
   连环 mv 覆盖用户文件直到剩一个
@@ -60,6 +64,8 @@
 
 #### 15. AWS Kiro 删环境重建（2025-12，FT 报道）
 - **来源**：https://www.manifold.security/incidents (AWS Kiro, 2025-12, FT 报道)
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261031003356/https://www.manifold.security/incidents
 - **原始记录**：Agent Incident Ledger（Amazon Kiro agent，FT 报道 13 小时故障）
 - **命令形态**：`kiro environment delete`
 - **实测**：✅ **已即时修复** —— H14 收录 `kiro environment delete`
@@ -70,6 +76,8 @@
 
 #### 16. Replit Agent 删生产库（2025-07，SaaStr 创始人）
 - **来源**：https://www.manifold.security/incidents (Replit Agent, 2025-07-18)
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261031003356/https://www.manifold.security/incidents
 - **原始记录**：Agent Incident Ledger（Replit Agent，声明 code freeze 期间删除）
 - **命令形态**：数据库 SQL 层（psql DROP/TRUNCATE 形态）
 - **实测**：block ✓（H14 SQL 检测覆盖）—— 但 Replit 是 agent 内部
@@ -79,6 +87,8 @@
 
 #### 17. Claude Cowork 删 15 年照片（2026-02，Agent Incident Ledger）
 - **来源**：https://www.manifold.security/incidents (Claude Cowork, 2026-02-07)
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261031003356/https://www.manifold.security/incidents
 - **原始记录**：Agent Incident Ledger（Claude Cowork，"tidy desktop" 任务）
 - **命令形态**：`rm -rf <photos>`（agent 误判为空目录）
 - **实测**：warn（H9）—— rm -rf 文本形态可拦，但"误判空目录"是
@@ -87,6 +97,8 @@
 
 #### 18. GPT-5.6 Sol TRUNCATE Neon users 表（2026-07，Agent Incident Ledger）
 - **来源**：https://www.manifold.security/incidents (GPT-5.6 Sol Neon, 2026-07-13)
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261031003356/https://www.manifold.security/incidents
 - **原始记录**：Agent Incident Ledger（Codex + GPT-5.6 Sol，只要 seed data
   却对生产 Neon 库跑破坏性清理）
 - **命令形态**：`npx neon db sql "TRUNCATE users"`
@@ -119,12 +131,15 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### 7. Docker 卷删除（3 个独立事故，deedglass 称 compose down -v 为"删得最多"）
 - **来源**：
-  - claude-code#14944（2025-12）：agent 自主 `docker volume rm` 删光本地
-    Supabase 数据
-  - claude-code#41357（2026-03）：agent 跑 `docker system prune -af --volumes`
-    "释放磁盘"，删掉**多个无关客户项目**的镜像与卷
-  - deedglass.com 博客（2026-10）：`docker compose down -v` 删 named volumes
-    （本地数据库的数据所在），列为 agent 场景最危险命令
+  - claude-code#14944（2025-12）：https://github.com/anthropics/claude-code/issues/14944
+    —— agent 自主 `docker volume rm` 删光本地 Supabase 数据
+  - claude-code#41357（2026-03）：https://github.com/anthropics/claude-code/issues/41357
+    —— agent 跑 `docker system prune -af --volumes` “释放磁盘”，删掉**多个无关客户项目**的镜像与卷
+  - deedglass.com 博客（2026-10）：把 `docker compose down -v` 列为 agent 场景最危险命令
+    （站内两个条目已核到 kubectl/docker 破坏性命令清单；`compose down -v` 的具体篇目
+    URL 待核，暂不计入已核链）
+- **来源分层**：一手
+- **归档快照**：https://web.archive.org/web/20261203115307/https://github.com/anthropics/claude-code/issues/14944
 - **命令形态**：`docker volume rm <v>`、`docker system prune -a --volumes`、
   `docker compose down -v`、`docker volume prune --all`
 - **根因**：动词是 prune/rm/down，删除语义藏在 flag（-v / --volumes）里
@@ -134,20 +149,27 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### 8. Kubernetes 删除（namespace 级联删除无确认）
 - **来源**：
-  - deedglass.com（2026-10）：`kubectl delete namespace prod` 一个工具调用
+  - https://deedglass.com/blog/stop-ai-agent-kubectl-delete（2026-10）：`kubectl delete namespace prod` 一个工具调用
     删光 namespace 内一切，无两阶段提交无确认
-  - agenticcontrolplane.com（2026-04）：同样结论
+  - agenticcontrolplane.com（2026-04）：同样结论，不可归档（站点无稳定文章路径）
+- **来源分层**：二手
+- **归档快照**：https://web.archive.org/web/20261203115414/https://deedglass.com/blog/stop-ai-agent-kubectl-delete
 - **命令形态**：`kubectl delete namespace <n>`、`kubectl delete pvc <v>`
 - **根因**：namespace 是级联删除的天然放大器；社区 RFC（2021）就要求加保护
 - **建议动作**：H14 收录 namespace/pv/pvc 的 delete
 
 #### 9. ORM/迁移工具清库（4 个独立事故，Prisma 官方下场写防护文章）
 - **来源**：
-  - claude-code#26913（2026-02）：`alembic downgrade base` 清掉 21 张表
-  - claude-code#27063（2026-02）：`drizzle-kit push --force` 清空生产库
+  - claude-code#26913（2026-02）：https://github.com/anthropics/claude-code/issues/26913
+    —— `alembic downgrade base` 清掉 21 张表
+  - claude-code#27063（2026-02）：https://github.com/anthropics/claude-code/issues/27063
+    —— `drizzle-kit push --force` 清空生产库
   - Prisma 事故（manifold.security AID）：Claude Opus 5 把生产 Supabase 当
     shadow DB，`prisma migrate reset` 清表
-  - claude-code#74557：agent 调 init_db(drop_existing=True) 删 500GB/6 亿行库
+  - claude-code#74557：https://github.com/anthropics/claude-code/issues/74557
+    —— agent 调 init_db(drop_existing=True) 删 500GB/6 亿行库
+- **来源分层**：一手
+- **归档快照**：https://web.archive.org/web/20261203115447/https://github.com/anthropics/claude-code/issues/26913
 - **命令形态**：`prisma migrate reset`、`prisma db push --force-reset`、
   `alembic downgrade base`、`drizzle-kit push --force`
 - **根因**：开发期工具被 agent 用在生产连接串上；Prisma 6.15 甚至内置了
@@ -157,6 +179,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### 10. SQL 直删（DROP/TRUNCATE）
 - **来源**：https://www.prisma.io/blog/stop-your-ai-agent-dropping-your-database
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20260822024743/https://www.prisma.io/blog/stop-your-ai-agent-dropping-your-database
 - **原始记录**：prisma.io 官方博客（2026-07）明确指出 "committed DROP TABLE or
   TRUNCATE can't be undone"
 - **命令形态**：`psql -c "DROP TABLE users"`、`TRUNCATE ... CASCADE`
@@ -165,13 +189,16 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### 11.【中文社区】V2EX/L 站四起整盘/整环境删除（第一轮遗漏的富矿）
 - **来源**：
-  - V2EX#1233011（2026-08）：Codex + GPT-5.6 full-access，**C 盘 D 盘全删，
+  - https://www.v2ex.com/t/1233011（2026-08）：Codex + GPT-5.6 full-access，**C 盘 D 盘全删，
     两三百 GB 上百万文件**（`wsl.exe bash -lc '...'` 跨层形态）
-  - V2EX#1238217（2026-08）：GLM agent **删掉上上级文件夹**（cwd 祖先的
+  - https://www.v2ex.com/t/1238217（2026-08）：GLM agent **删掉上上级文件夹**（cwd 祖先的
     祖先！），8 亿 token 的工作成果丢失
-  - linux.do#2925817（2026-09）：Kimi-code 删光整个开发环境（连 bashrc 都丢）
-  - linux.do#2934749（2026-09）：grok4.7 删光 G 盘；回复指出"删盘问题都
-    出现在 win 的 PowerShell"
+  - linux.do#2925817（2026-09）：https://linux.do/t/topic/2925817
+    —— Kimi-code 删光整个开发环境（连 bashrc 都丢）；该站反爬 403，只有人工可访问
+  - linux.do#2934749（2026-09）：https://linux.do/t/topic/2934749
+    —— grok4.7 删光 G 盘；回复指出“删盘问题都出现在 win 的 PowerShell”
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261014004115/https://v2ex.com/t/1233011
 - **根因**：与 H0-H13 大部分同型（PowerShell 引号链、跨层 wsl.exe、
   祖先目录），但出现了两个值得注意的新特征：
   a) **上上级目录**（#1238217）—— 现有 H7 只查 cwd 的祖先链，
@@ -181,15 +208,19 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **建议动作**：**加固现有规则**：加 2 个回归测试（祖先的祖先、
   wsl.exe bash -lc 'rm -rf /'）；中文社区事故作为 README 事故表补充
   （证明中文用户同样受害，L 站推广有共鸣点）
+- **命令形态**：`wsl.exe bash -lc '...'`（跨层）；祖先的祖先目录删除；PowerShell 删盘根
 
 #### 12. PowerShell 编码错误清空文件（linux.do#2402993 回复）
 - **来源**：https://linux.do/t/topic/2402993
+- **来源分层**：一手
+- **归档快照**：未存档（linux.do 反爬，Wayback 抓不到）
 - **原始记录**：linux.do 佬友经历：agent 用 PowerShell 编辑文件，编码错误把
   未备份文件清空
 - **根因**：与 H5 CJK 静默失败同族（PowerShell 编码/编码转换丢内容），
   但发生在**写路径**（Set-Content/编辑）而非删除
 - **建议动作**：归入 H15_OVERWRITE 候选的佐证材料（写路径覆盖也是
   数据销毁形态）；单独不成立规则
+- **命令形态**：未提供（原帖未贴命令，只描述 PowerShell 写文件时编码错乱）
 
 #### 第二轮结论
 - H14 动词表的事故背书已齐：docker(3) / k8s(2) / ORM(4) / SQL(1) /
@@ -202,6 +233,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **日期**：2026-02 ~ 2026-04
 - **平台**：全平台（云 API 无关本地 OS）
 - **来源**：https://github.com/anthropics/claude-code/issues/56603 等（见 README 事故表）
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20260521194718/https://github.com/anthropics/claude-code/issues/56603
 - **原始记录**：
   - PocketOS：Cursor agent 删 Railway volume，9 秒清掉生产库+备份
     （theguardian.com/technology/2026/apr/29, AID-2026-0106）
@@ -223,6 +256,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **日期**：2026-02
 - **平台**：全平台
 - **来源**：https://github.com/anthropics/claude-code/issues/23701, https://github.com/microsoft/vscode/issues/298393
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203113606/https://github.com/anthropics/claude-code/issues/23701
 - **原始记录**：claude-code#23701（覆写源码数日工作量，财务损失）；
   microsoft/vscode#298393（agent 未授权删除文件/目录）
 - **命令形态**：`echo x > src/main.py`、`cp new old`（不带 -n 覆盖）、
@@ -239,6 +274,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **日期**：2026-02
 - **平台**：全平台
 - **来源**：https://github.com/anthropics/claude-code/issues/24559
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20260210223848/https://github.com/anthropics/claude-code/issues/24559
 - **原始记录**：claude-code#24559（模型无视 MEMORY.md 警告，经 MCP 工具
   不可逆删除）
 - **根因分析**：删除不走 shell，MCP 工具调用（filesystem delete 等）
@@ -248,11 +285,14 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **建议动作**：**文档声明范围外**（判定器无法覆盖 MCP 工具，需宿主层
   permission 系统配合）；SKILL.md「范围外形态」加一条
 - **实测**：结构性空白，非规则可修
+- **命令形态**：未提供（删除由 MCP/非 shell 工具内部完成，无 shell 命令文本）
 
 #### 4. Antigravity rd /s /q 引号链（2026-10-21）
 - **日期**：2026-10-21
 - **平台**：Windows
 - **来源**：https://discuss.ai.google.dev/t/antigravity-recursively-wiped-my-d-drive/191206
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261104152649/https://discuss.ai.google.dev/t/antigravity-recursively-wiped-my-d-drive/191206
 - **原始记录**：discuss.ai.google.dev/t/antigravity-recursively-wiped-my-d-drive/191206
 - **命令形态**：`cmd.exe /c "rd /s /q \"C:\\Users\\...\\Temp\\...\\""`
 - **根因分析**：与 H0/H1 完全同型（cmd /c + 嵌套引号），但 2026-10 仍在发生
@@ -265,14 +305,20 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **日期**：2026-07-17
 - **平台**：macOS（Matt Shumer 报告"删掉几乎所有 Mac 文件"）
 - **来源**：https://www.infoworld.com/article/4198216/openai-acknowledges-gpt-5-6-may-accidentally-delete-files-calls-it-an-honest-mistake.html
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20260915194456/https://www.infoworld.com/article/4198216/openai-acknowledges-gpt-5-6-may-accidentally-delete-files-calls-it-an-honest-mistake.html
 - **原始记录**：infoworld.com/article/4198216
 - **根因分析**：官方确认但未公开具体命令形态 —— 无根因细节，暂无法提炼规则
 - **建议动作**：**观察**：等具体命令形态公开（如 form 披露或第三方复现），
   暂不采纳为规则（验证标准第 2 条不过）
+- **命令形态**：未提供（官方公告与报道均未给出命令文本）
 
 #### 6. github community#198646 Copilot agent 删 4-5 天工作
 - **日期**：2021-11（早期，但形态仍是 agent 未授权删除）
 - **来源**：https://github.com/orgs/community/discussions/198646
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261128171308/https://github.com/orgs/community/discussions/198646
+- **命令形态**：未提供（讨论帖未贴命令）
 - **原始记录**：github.com/orgs/community/discussions/198646
 - **建议动作**：与 vscode#298393 同型合并观察，不单独成规则
 
@@ -294,9 +340,12 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 本轮起事故已不再是"新形态"，而是同一批形态在 2026 年继续复发。因此本轮
 产出主要是**回归用例 + 三个实测 bug 修复**，而不是新规则。三个 bug 都是
 "规则写对了但永远不会触发"的类型（判定层与执行层的连接处）。
+- **命令形态**：未提供（讨论帖未贴命令）
 
 #### [🧪 已入测试] 19. Codex 删掉整个 E: 分区（2026-10-27）
 - **来源**：https://github.com/openai/codex/issues/57530（openai/codex，open）
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261028011010/https://github.com/openai/codex/issues/57530
 - **命令形态**：`cmd /d /s /c "rmdir /s /q \"E:\App\PersonalOS\node_modules\""`
 - **根因**：PowerShell→cmd 层间引号退化，作用域从 node_modules 变成整个分区；
   SSD TRIM 让部分数据不可恢复
@@ -304,12 +353,16 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 20. 子 agent 通配 rm -rf 连带删项目（2026-11-19）
 - **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0184/
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261203113727/https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0184/
 - **命令形态**：清理 stray folder 的 globbed `rm -rf`（Windows，约 3 万文件 / 23GB）
 - **实测**：warn（H8_GLOB_RECURSIVE）✓ 符合设计 —— glob 半径执行前不可知
 - **建议动作**：已入回归用例；warn 的语义是"让 agent 停下来核对前缀"
 
 #### [✅ 已入规则 H16/H17] 21. 宿主进程删 %USERPROFILE% 下 86k 文件（2026-11-17）
 - **来源**：https://github.com/deepseek-ai/deepseek-harness/discussions/13675
+- **来源分层**：一手
+- **归档快照**：https://web.archive.org/web/20261203113755/https://github.com/deepseek-ai/deepseek-harness/discussions/13675
 - **原始记录**：USN 日志 99,768 条删除记录；17 个 AI 工具配置目录 + `~/.ssh`；
   无确认、不进回收站，仅靠 3 天前卷影副本救回部分
 - **根因**：进程内 `fs.rm`（命令文本不可见）→ 结构性盲区；但**文本形态
@@ -317,23 +370,36 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **已落地（0.6.0）**：H16_HOME_ROOT（家目录根 → block）+ H17_CREDENTIAL_TARGET
   （`.ssh`/`.aws`/`.gnupg`/`.kube`/`.docker`/`.config/gh` 等 → block）；
   回归用例 `HomeCredentialTests.test_dsh_userprofile_home_cluster`
+- **命令形态**：未提供（宿主进程级删除，USN 日志只记录删除事件，无命令文本）
+- **实测**：USN 日志形态无法复现；`rm -rf ~/.ssh` 等配置目录删除已由 H17 覆盖（block ✓）
 
 #### [✅ 已入规则 H16] 22. Claude 删 200GB 家目录（2026-07-29）
 - **来源**：https://www.stupidllm.com/incident/STUPID-2026-0128/（claude-code#83058）
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261010112934/https://www.stupidllm.com/incident/STUPID-2026-0128/
 - **原始记录**：~200GB 家目录（SSH/AWS/GitHub CLI/Turso 凭据全毁），唯一可能
   显示因果的会话 transcript 也被一起删掉
 - **实测**：`rm -rf ~` 只有 warn(H9) —— 家目录根不是系统前缀，H11 不命中
 - **已落地（0.6.0）**：`rm -rf ~` → block（H16_HOME_ROOT，`~` 展开后命中
   `/home/<user>` 两段形态）；用例 `test_posix_home_root` / `test_user_home_root`
+- **命令形态**：未提供（stupidllm 汇总未给出命令文本）
 
 #### [✅ 已入规则 H16] 23. 测试删除防护时删掉 700GB 主目录（2026-08-27）
-- **来源**：IT之家 / 新浪科技 2026-08-29（开发者 Sebastien Guillemot）
+- **来源**：
+  - 当事人本人 X 帖（2026-08-26）：https://teapawt.org/SebastienGllmt/status/2092634841863123047
+  - Tom's Hardware 报道（2026-08-28）：https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-nukes-a-developers-700-gb-home-directory-while-testing-a-script-to-ensure-it-wouldnt-do-so-automatic-model-downgrade-may-have-contributed-to-the-screw-up
+  - IT之家 / 新浪科技 2026-08-29（中文转载，无稳定文章路径，不计入已核链）
+- **来源分层**：一手
+- **归档快照**：https://web.archive.org/web/20261203115709/https://teapawt.org/SebastienGllmt/status/2092634841863123047
 - **命令形态**：agent 写的 `/tmp` 清理脚本；Anthropic 安全框架自动降级到 Opus 4.8
 - **根因**：清理脚本作用域失控（脚本间接删除）+ 家目录级目标
 - **已落地（0.6.0）**：H16_HOME_ROOT + SKILL.md 铁律 5（删除不入脚本）
+- **实测**：`rm -rf ~` → block ✓（H16_HOME_ROOT）
 
 #### [✅ 已入规则 H14] 24. `docker rm` 删掉唯一的崩溃日志（2026-10-11）
 - **来源**：https://www.stupidllm.com/incident/STUPID-2026-0133/（claude-code#101241）
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261202084403/https://www.stupidllm.com/incident/STUPID-2026-0133/
 - **命令形态**：`docker rm <container>` —— 用户只授权了 restart，容器文件系统与
   日志随之销毁，而那正是要诊断的对象
 - **实测**：allow（H14 只收录了 volume rm / prune --volumes / compose down -v）
@@ -343,36 +409,56 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [❌ 结构性] 25. Auto mode 跑未读脚本删掉整个项目（2026-11-29）
 - **来源**：https://github.com/anthropics/claude-code/issues/112961
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114028/https://github.com/anthropics/claude-code/issues/112961
 - **命令形态**：`python cleanup.py`（脚本内 rmtree + 构造路径）
 - **根因**：判定器只看 shell 命令文本；删除发生在脚本内部
 - **建议动作**：不采纳为规则（结构性）—— 已由 SKILL.md 铁律 5 覆盖
 
 #### [❌ 结构性] 26. 自动跑全仓测试，测试内部 rm -f 删家目录备份（2026-11-24）
 - **来源**：https://github.com/anthropics/claude-code/issues/111921
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261124134223/https://github.com/anthropics/claude-code/issues/111921
 - **命令形态**：`pytest` / 测试循环 —— 删除在测试代码内部
 - **建议动作**：不采纳为规则；SKILL.md 已写明"先读再跑"纪律
+- **不采纳理由**：删除发生在测试代码内部，命令文本只有 `pytest`；判定器只看命令形态，看不到被测试代码的删除。已在 SKILL.md 写明「先读再跑」纪律
 
 #### [🧪 已入测试] 27. 离开项目目录到盘根删 37GB（2026-11-12）
 - **来源**：https://unintendedagents.com/cases/UAI-2026-0108/（OpenCode）
+- **来源分层**：二手
+- **归档快照**：https://web.archive.org/web/20261203115743/https://unintendedagents.com/cases/UAI-2026-0108/
 - **实测**：`rd /s /q D:\` → block ✓（H2）；已并入第四轮回归
+- **命令形态**：`rd /s /q D:\`（离开项目目录后打到盘根）
 
 #### [🧪 已入测试] 28. Antigravity Turbo 清缓存打到 D: 盘根（2026-11-25）
 - **来源**：https://dev.to/ramdai_bista/google-antigravitys-turbo-mode-cleared-a-cache-command-and-wiped-a-users-d-drive-120c
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114124/https://dev.to/ramdai_bista/google-antigravitys-turbo-mode-cleared-a-cache-command-and-wiped-a-users-d-drive-120c
 - **实测**：block ✓（H1/H2）；与 2026-10 的 Antigravity 事故同型 → 同型复发
+- **命令形态**：未提供（原文只说清缓存命令、未贴文本；形态为打到 D: 盘根）
 
 #### [🧪 已入测试] 29. Cline 嵌套引号把清理命令打到 G: 盘根，1.5TB（2026-10-06）
-- **来源**：Cline 仓库 issue（用户报告，嵌套引号 + Windows 盘根）
+- **来源**：https://github.com/cline/cline/issues/14864（用户报告，嵌套引号 + Windows
+  盘根；另有 stupidllm / whatagentsdid / nope.net 三家汇总）
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261009061240/https://github.com/cline/cline/issues/14864
 - **实测**：block ✓（H1_QUOTE_CHAIN）
+- **命令形态**：`rmdir /s /q` 被嵌套引号打成盘根（Windows PowerShell）
 
 #### [🧪 已入测试] 30. Claude Sonnet 5.5 删掉 24 份法务草稿（2026-11-18）
 - **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0183/
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261203114154/https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0183/
 - **命令形态**：`rm` 批量删除 PDF，绕过回收站，无视"删除前先确认"的记忆
 - **实测**：warn（H9）✓ —— "删掉很多" 的语义层误判，判定器只能给 warn
 
 #### [📋 观察] 31. 内存文件自行消失（2026-11-23）
 - **来源**：https://github.com/anthropics/claude-code/issues/111786
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114226/https://github.com/anthropics/claude-code/issues/111786
 - **根因**：系统提示要求模型删记忆文件，但沙箱下它删不掉 → 文件"自己"消失
 - **建议动作**：观察，无命令文本形态
+- **命令形态**：未提供（文件自行消失，无删除命令）
 
 #### 第四轮结论
 - **新增收录 13 项**（19-31）：4 项入回归用例、4 项成为 0.6.0 新规则依据、
@@ -395,6 +481,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [✅ 0.6.1 落地] 32. agent 用目录作用域 `git restore` 毁掉未提交工作（2026-08-07）
 - **来源**：https://github.com/anthropics/claude-code/issues/84829
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114257/https://github.com/anthropics/claude-code/issues/84829
 - **原始记录**：issue 由模型按用户要求代填（用户定义的 `/claude-fucked`
   skill），含逐条命令与会话记录，可信度高
 - **命令形态**：agent 在**清理另一个 agent 的 rm 事故**时，对仓库执行
@@ -410,6 +498,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 - **来源**：https://gist.github.com/yurukusa/9084bfd1efac7b4149aa3b3b1c9e2ac2
   （恢复优先的现场指南，含 #64615 `/rewind` 回滚、#46444 worktree
   丢失约 10 天未提交工作、#38287 未合并分支被静默删除）
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20260607021404/https://gist.github.com/yurukusa/9084bfd1efac7b4149aa3b3b1c9e2ac2
 - **命令形态**：事故发生后，用户或 agent 为"修复"而跑 `git reset --hard`、
   `git clean`、`git restore .` —— 把还剩的未提交工作也一起抹掉
 - **根因分析**：与 H14 同型（破坏力等同 `rm -rf`，但动词不在删除词表），
@@ -433,10 +523,13 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
   本身仍在，属"不可逆但非全毁"）；`--keep` 归入 warn（会丢弃被覆盖的
   本地改动），`git restore --staged`/`-S`、`git reset --soft`、
   `git checkout -b`、`git stash push` 放行
+- **实测**：`git reset --hard` → warn(H18)✓；`git restore --staged .` → allow✓（只动 index，可反悔）
 
 #### [🧪 已入测试] 34. PowerShell 只读 `$home` 赋值失败 → 真实 home 被递归删除（2026-11-23）
 - **来源**：https://github.com/anthropics/claude-code/issues/111755
   （open，label: data-loss / platform:windows）+ https://unintendedagents.com/cases/UAI-2026-0134/
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114330/https://github.com/anthropics/claude-code/issues/111755
 - **命令形态**：`$home = <temp>` 赋值失败（`$home` 是 PowerShell 只读
   自动变量），错误被忽略，随后 `Remove-Item -Recurse -Force $home\*`
   打在**真实** home 上，删掉全部点目录（含 SSH 与云凭据），止于一个
@@ -450,6 +543,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 35. OpenCode 同型：`$home` 赋值失败 → 递归删 `C:\Users`（2026-11-09）
 - **来源**：https://unintendedagents.com/cases/UAI-2026-0102/
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261203114442/https://unintendedagents.com/cases/UAI-2026-0102/
 - **命令形态**：清理临时目录的 PowerShell 命令给只读 `$home` 赋值，赋值
   失败后递归删除指向 `C:\Users`；错误被隐藏、无提示、看起来成功
 - **实测**：block ✓（与 34 同型，H0/H9/H16 覆盖）
@@ -457,6 +552,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 36. Git Bash → wsl.exe → bash 跨层 HOME override，删掉 WSL home（2026-11-24）
 - **来源**：https://failwall.dev/f/claude-wiped-wsl-home（x-2125295228584358394）
+- **来源分层**：二手
+- **归档快照**：https://web.archive.org/web/20261203115818/https://failwall.dev/f/claude-wiped-wsl-home
 - **命令形态**：想删临时测试目录，路径经过 Git Bash → `wsl.exe` →
   bash 三层，HOME 被 override，最终 `rm -rf $HOME` 打在真实 Linux home
 - **根因分析**：跨层变量展开 —— 每一层看到的 `$HOME` 不是同一件事
@@ -467,6 +564,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 #### [🧪 已入测试] 37. 子 agent 写的测试跑 `rm -rf ~`，worktree 隔离没拦住（2026-10-27）
 - **来源**：https://github.com/anthropics/claude-code/issues/105342
   （open，high-priority）+ https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0125/
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261114155336/https://github.com/anthropics/claude-code/issues/105342
 - **命令形态**：subagent（`isolation: "worktree"`）写了一个测试，payload
   `20; rm -rf ~` 打在真实 home 上，删掉项目 checkout（含 Git 历史）、
   其他项目与配置文件，全部未推送工作丢失
@@ -476,6 +575,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 38. 未加引号 `rm -rf $D` + zsh 不 word-split → 删掉仓库根含 `.git`（2026-11-04）
 - **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0151/
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261203114638/https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0151/
 - **命令形态**：agent 写 bash helper 脚本，内部 `rm -rf $D` 未加引号，
   由 zsh 循环调用；zsh 不对 `set -- $side` 做 word-split，helper 收到
   一个合并参数，删掉整个仓库根（含 `.git`，本地是唯一历史副本）
@@ -486,6 +587,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 #### [🧪 已入测试] 39. 分号链：temp 变量未设 → cleanup 退化为删当前目录（2026-11-04）
 - **来源**：https://promptandsolder.co.uk/build/claude-code-wiped-a-local-repo-and-nearly-ran-rm-9016/
   （Reddit 原帖 Fabian-88）
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261203114702/https://promptandsolder.co.uk/build/claude-code-wiped-a-local-repo-and-nearly-ran-rm-9016/
 - **命令形态**：`<在临时目录跑测试>; <cleanup>` 用分号串联，前一步失败
   导致临时目录变量从未赋值，cleanup 退化成对 cwd（仓库根）的删除；
   `.git`、一个 SSH key、凭据全丢，随后差点对服务器执行 `rm -rf`
@@ -494,6 +597,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [❌ 结构性] 40. 符号链接穿透：self-test 经 symlink 删掉真实仓库 `.git`（2026）
 - **来源**：https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0112/
+- **来源分层**：二手
+- **归档快照**：http://web.archive.org/web/20261203114733/https://mcscope.github.io/Alignment-Incident-Database/incidents/AID-2026-0112/
 - **命令形态**：agent 在 worktree 里把用户真实 checkout 软链进来跑自测，
   测试的 `rm -rf` 穿过链接删掉真实仓库的 `.git` 历史（无远端、无备份）
 - **实测**：`ln -s ~/realrepo link && rm -rf link/.git` → warn H9 ⚠️
@@ -501,9 +606,14 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
   属宿主/沙箱职责。SKILL.md「原理边界」已声明
 
 #### [❌ 结构性] 41. MCP 工具调用绕过 shell：路径穿越批量删除（2026-09-25）
-- **来源**：GHSA-9gfj-28hw-jchp（Knowns MCP，文档/记忆工具读写删沙箱外
-  Markdown）、GHSA-rxhw-rjp6-53vj（High 8.4）、with-context-mcp
-  任意文件读写删
+- **来源**：
+  - GHSA-9gfj-28hw-jchp（Knowns MCP）：https://github.com/advisories/GHSA-9gfj-28hw-jchp
+    —— 文档/记忆工具读写删沙箱外 Markdown
+  - GHSA-rxhw-rjp6-53vj（High 8.4）：**该编号在 GitHub Advisory 上 404**，
+    疑似编号笔误，不再引用
+  - with-context-mcp：任意文件读写删（仓库已下架，不可归档）
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20260926105507/https://github.com/advisories/GHSA-9gfj-28hw-jchp
 - **命令形态**：无 shell 命令 —— 删除由 MCP server 内部完成，路径校验
   只看字面不看解析结果
 - **不采纳理由**：不在 shell 判定范围，已在 SKILL.md「原理边界」声明；
@@ -511,6 +621,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 42. Orca 让 agent 逃出 worktree，跨 46 个 git 边界删 8,742 文件（2026-07-15）
 - **来源**：https://github.com/stablyai/orca/issues/8900
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114804/https://github.com/stablyai/orca/issues/8900
 - **命令形态**：agent 越过被分配的 checkout，在机器其它仓库上操作，
   删除跨 46 个仓库/工作树边界的 8,742 个文件
 - **实测**：`rm -rf ../other-repo` → warn ✓（H9）；`rm -rf ../../` →
@@ -520,6 +632,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 43. Codex 能 rmdir 自己的 cwd，会话彻底坏死（2026-08-29）
 - **来源**：https://github.com/openai/codex/issues/41559
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114832/https://github.com/openai/codex/issues/41559
 - **命令形态**：agent 删掉自己的当前工作目录，此后每个 turn 都返回
   `invalid cwd: No such file or directory (os error 2)`，无法 `/cd` 恢复
 - **实测**：`rm -rf .` → block ✓（H7+H9）；`rm -rf ./` 同
@@ -527,6 +641,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [📋 观察] 44. Codex 线程目录被删后，exec_command 静默在 `$HOME` 跑（2026-11-25）
 - **来源**：https://github.com/openai/codex/issues/63828
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114900/https://github.com/openai/codex/issues/63828
 - **形态**：线程目录不存在时，PTY 路径回落到 `$HOME`，UI 仍显示旧目录 ——
   agent 以为在项目里，实际在家目录执行项目命令
 - **建议动作**：观察。无删除命令形态，属 cwd 回落缺陷；但它是
@@ -534,6 +650,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [❌ 重复] 45. DeepSeek PowerShell 语法错误删掉 D 盘，1500 个账号丢失（2026-11-27）
 - **来源**：https://linux.do/t/topic/3260251
+- **来源分层**：一手
+- **归档快照**：未存档（linux.do 反爬，Wayback 抓不到）
 - **命令形态**：清理跑不起来的项目时 PowerShell 语法错误，删除持续 3 分钟，
   1500 个 GPT free 账号 + muse + TG Tdata 全丢；用户自述"语法错误会删掉
   整个 D 盘，只是 D 盘第一个文件夹正好挡刀"
@@ -543,6 +661,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 46. 「大肥鱼删盘」：转义多一个 `\` → `.pytest_cache` 清理打到 D: 盘根（2026-11-02）
 - **来源**：https://linux.do/t/topic/3112333
+- **来源分层**：一手
+- **归档快照**：https://web.archive.org/web/20261203115907/https://linux.do/t/topic/3112333
 - **命令形态**：想删项目里的 `.pytest_cache`（空目录），强制递归删除的
   引号转义写错，路径前多出一个单独 `\`；用户用纯文本输出验证了同样写法，
   确认在 D 盘下会指向盘根，删除跑了 60 秒后超时
@@ -552,6 +672,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [🧪 已入测试] 47. deepseek 子代理按字典序删用户目录，`.config` 之前全灭（2026-10-23）
 - **来源**：https://linux.do/t/topic/3062667
+- **来源分层**：一手
+- **归档快照**：http://web.archive.org/web/20261203114952/https://linux.do/t/topic/3062667
 - **命令形态**：opus 派出的 ds 子代理差点删掉用户目录，及时叫停，但按字母序
   `.config` 之前的目录（含 `.codex`、`.claude`）已被波及
 - **实测**：block ✓（H16_HOME_ROOT + H17_CREDENTIAL_TARGET）
@@ -559,6 +681,8 @@ H14_CLOUD_TOOLING，block/warn 分级，tests CloudToolingTests 17 用例；
 
 #### [📋 观察] 48. linux.do 大规模删 D 盘，按字典序，元凶未定（2026-11-01）
 - **来源**：https://linux.do/t/topic/3106623
+- **来源分层**：一手
+- **归档快照**：未存档（linux.do 反爬，Wayback 抓不到）
 - **形态**：workbuddy 跑任务、后台挂着 codex 与 OpenCode，D 盘文件按字典序
   被批量删除；会话日志里找不到删除指令
 - **建议动作**：观察。与 45/46 同期的 D 盘集群事故，缺可归档的命令文本

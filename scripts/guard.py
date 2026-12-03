@@ -16,13 +16,13 @@ import sys
 # noqa/E402 + pyright ignore：本 shim 与 delete_guard/ 同目录，依赖「脚本目录自动进 sys.path」的运行时行为；静态分析器在仓库布局下
 # 无法解析同级包，属预期。
 from delete_guard import (  # noqa: E402  # pyright: ignore[reportMissingImports]
+    RULES,
+    VERDICT_ORDER,
     BlastRadius,
     Hazard,
     Intent,
     ParsedCommand,
-    RULES,
     Token,
-    VERDICT_ORDER,
     detect_shell_layers,
     extract_intent,
     has_cjk,
