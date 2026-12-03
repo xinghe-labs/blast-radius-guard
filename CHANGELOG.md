@@ -32,10 +32,11 @@ Patch release: the incident ledger is now machine-checked. No rule changes.
 
 - **`INCIDENTS.md` 48 条条目全部补齐两个字段**：`来源分层`（一手/二手/
   一手+二手）与 `归档快照`（Wayback 快照 URL）。其中 45 条已存档，
-  5 条 `linux.do` 因反爬（Cloudflare 403）无法存档，已在字段里写明原因
+  3 条 `linux.do` 因反爬（Cloudflare 403）无法存档，已在字段里写明原因
   而不是留空。
-- 8 条原本只有「claude-code#14944」这类散文式引用、没有可点击链接的条目，
-  补上了逐一验证过的原始 URL（GitHub issue / V2EX / GHSA）。
+- 7 条原本只有「claude-code#14944」这类散文式引用、没有可点击链接的条目
+  （第 7/8/9/11/23/29/41 条），补上了逐一验证过的原始 URL
+  （GitHub issue / V2EX / linux.do / GHSA）。
 
 ### Fixed
 
